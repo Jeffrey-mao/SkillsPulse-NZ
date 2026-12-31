@@ -132,11 +132,16 @@ def parse_figure(path,kind):
     return meta,list(series.values()),obs
 
 def main():
-    ap=argparse.ArgumentParser(description='Import reviewed official government statistical artifacts');ap.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');ap.add_argument('--stats-file',type=Path,default=ROOT/'data/raw/business-employment-data-september-2026-quarter.zip');ap.add_argument('--download',action='store_true');ap.add_argument('--mbie-snapshot',type=Path,default=ROOT/'data/raw/mbie-sep-2026-report-extract.csv');args=ap.parse_args()
-    if args.download:fetch_pinned(STATS_URL,args.stats_file,STATS_HASH)
+    ap=argparse.ArgumentParser(description='Import reviewed official government statistical artifacts');ap.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');ap.add_argument('--stats-file',type=Path,default=ROOT/'data/raw/business-employment-data-september-2026-quarter.zip');ap.add_argument('--download',action='store_true');ap.add_argument('--lms-file',type=Path,default=ROOT/'data/raw/labour-market-statistics-september-2026-quarter.zip');ap.add_argument('--mbie-snapshot',type=Path,default=ROOT/'data/raw/mbie-sep-2026-report-extract.csv');args=ap.parse_args()
+    from .lms import LMS_URL,LMS_HASH,parse_lms
+    if args.download:
+        fetch_pinned(STATS_URL,args.stats_file,STATS_HASH)
+        fetch_pinned(LMS_URL,args.lms_file,LMS_HASH)
     print(json.dumps(import_release(args.db,*parse_stats(args.stats_file)),ensure_ascii=False))
     if args.mbie_snapshot.exists():print(json.dumps(import_release(args.db,*parse_mbie_snapshot(args.mbie_snapshot)),ensure_ascii=False))
     for kind in FIGURE_TABLES:
         file=ROOT/'data/raw'/f'figure-{kind}.csv'
         if file.exists():print(json.dumps(import_release(args.db,*parse_figure(file,kind)),ensure_ascii=False))
+    if args.lms_file.exists():print(json.dumps(import_release(args.db,*parse_lms(args.lms_file)),ensure_ascii=False))
+    else:raise FileNotFoundError('Phase2 official LMS artifact missing; use --download or reviewed package')
 if __name__=='__main__':main()

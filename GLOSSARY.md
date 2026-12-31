@@ -11,3 +11,7 @@
 - **Current scope**: read-only, local-first, no personal data, forecast or AI claims, no public deployment. Reversible choices are intentionally small: Python standard library + SQLite, bilingual static UI, actual published aggregate datasets, no paid dependencies.
 - **Historical mirror vintage**: Figure.NZ redistribution of MBIE December 2025 series. Base Dec 2010 = 100 and published Jan 30 2026; no observations after 2025Q4.
 - **Report snapshot**: transcribed one-quarter published annual percentage change from indexed MBIE report labels, not the original source CSV, index levels or a chart history. The extracted file's hash is different in kind from a publisher file hash.
+- **HLFS unemployment rate**: number unemployed as a proportion of the labour force, not a percentage of all residents.
+- **HLFS employment rate**: employed working-age population divided by the working-age population; not a filled-jobs count.
+- **QES average ordinary-time hourly earnings**: gross mean (not median) for covered jobs/businesses and ordinary hours; not individual job offer, occupational salary, or guaranteed wage.
+- **Controlled statistical question**: one recognised metric, one supported published dimension, an optional adjustment/quarter; produce evidence or reject unsupported wording.
