@@ -105,20 +105,22 @@ def parse_mbie_snapshot(path):
 
 FIGURE_TABLES={
  'occupation': {'group':'Occupation','table':'lxpLv8IlJZcVpLKm','sha':'edbc81c0b00ce498220487841785e7ed59f0dcb81af51b0df799886761e9f8b9','rows':488,'series':8,'measure':'Volume of jobs advertised online in all industries and regions'},
- 'region': {'group':'Region','table':'tPAKbVp6SURS9IX2','sha':'fc0c328eb1e58860d56387934e31ea37c1fa26aaf096b79ad0656ee15d9458aa','rows':610,'series':10,'measure':'Volume of jobs advertised online in all industries'}
+ 'region': {'group':'Region','table':'tPAKbVp6SURS9IX2','sha':'fc0c328eb1e58860d56387934e31ea37c1fa26aaf096b79ad0656ee15d9458aa','rows':610,'series':10,'measure':'Volume of jobs advertised online in all industries'},
+ 'skill': {'group':'Skill level','table':'LTIER6d4wjxFL01d','sha':'ae68aa658337fbf3f306e0d9b6d246f47b5bc45d9e5bf5b1733772f3621d29c1','rows':427,'series':7,'measure':'Volume of jobs advertised online in all industries and regions','has_code':False,'retrieved':'2026-12-31T20:36:27+00:00'},
+ 'industry': {'group':'Industry','table':'Z29JweRQL8OMc9d5','sha':'cbf501fe9d1923bfc709b29c23d8daffb5d6c1cd3ffa208dad56908063f3002f','rows':610,'series':10,'measure':'Volume of jobs advertised online in all regions','has_code':False,'retrieved':'2026-12-31T20:37:02+00:00'}
 }
 def parse_figure(path,kind):
     conf=FIGURE_TABLES[kind];p=Path(path);group=conf['group']
     if file_sha(p)!=conf['sha']:raise ValueError('reviewed Figure.NZ mirror SHA mismatch')
-    headers=['Quarter',group,group+' Code','Measure','Value','Value Unit','Value Label','Null Reason'];series={};obs=[];base=set()
+    headers=['Quarter',group]+([group+' Code'] if conf.get('has_code',True) else [])+['Measure','Value','Value Unit','Value Label','Null Reason'];series={};obs=[];base=set()
     with p.open(encoding='utf-8-sig',newline='') as f:
         reader=csv.DictReader(f)
         if reader.fieldnames!=headers:raise ValueError('unexpected historic mirror schema')
         for r in reader:
             if None in r or any(x is None for x in r.values()) or r['Measure']!=conf['measure'] or r['Value Unit']!='number' or r['Value Label']!='Index (where Dec 2010 = 100)' or r['Null Reason']:raise ValueError('unexpected historical row')
-            match=re.fullmatch(r'(\d{4}) Q([1-4])',r['Quarter']);category=r[group];code=r[group+' Code'];value=float(r['Value']);sid='figure-'+hashlib.sha256((group+'|'+code).encode()).hexdigest()[:16]
+            match=re.fullmatch(r'(\d{4}) Q([1-4])',r['Quarter']);category=r[group];code=r[group+' Code'] if conf.get('has_code',True) else category;value=float(r['Value']);sid='figure-'+hashlib.sha256((group+'|'+code).encode()).hexdigest()[:16]
             if not match or not category or not code or not math.isfinite(value) or value<0:raise ValueError('invalid mirror value')
-            period=f'{match[1]}-Q{match[2]}';item=Series(sid,f'{category} · Advertisement volume index',group,'Index (Dec 2010 = 100)','Unadjusted',{group:category,'source_code':code,'vintage':'2025-Q4'},'Advertisement volume index','Historic MBIE December 2025 edition via Figure.NZ. Index, not vacancy counts. No 2026 values supplied; do not splice with newer annual-change report snapshot or compare to filled jobs.')
+            period=f'{match[1]}-Q{match[2]}';item=Series(sid,f'{category} · Advertisement volume index',group,'Index (Dec 2010 = 100)','Unadjusted',({group:category,'vintage':'2025-Q4'}|({'source_code':code} if conf.get('has_code',True) else {'source_label':category})),'Advertisement volume index','Historic MBIE December 2025 edition via Figure.NZ. Index, not vacancy counts. No 2026 values supplied; do not splice with newer annual-change report snapshot or compare to filled jobs.'+(' ANZSCO broad skill-level proxy, not skill keywords or certifications. Total skilled/unskilled overlap underlying categories; do not add indices.' if kind=='skill' else ' Industry groups self-selected by advertisers; source spelling preserved. Not ANZSIC industry equivalence.' if kind=='industry' else ''))
             if sid in series and series[sid]!=item:raise ValueError('mirror metadata changed')
             series[sid]=item;obs.append(Observation(sid,period,value,'Historical vintage',r['Value']))
             if period=='2010-Q4':
@@ -128,13 +130,27 @@ def parse_figure(path,kind):
     for sid in series:
         o=[x for x in obs if x.series_id==sid]
         if len(o)!=61 or min(x.period for x in o)!='2010-Q4' or max(x.period for x in o)!='2025-Q4':raise ValueError('historic coverage differs')
-    url='https://figure.nz/table/'+conf['table'];meta=dict(dataset='mbie-historical-'+kind,title='MBIE Jobs Online via Figure.NZ · '+group+' (2010 Q4–2025 Q4)',published='2026-01-30',retrieved='2026-12-31T12:25:59+00:00',source_url=url,download_url=url+'/download',attribution='Source: Ministry of Business, Innovation, and Employment via Figure.NZ under CC BY 4.0. Original MBIE release December 2025; published January 30, 2026. SkillsPulse reformats labels/quarters, does not imply endorsement.',licence_url=LICENCE,sha256=conf['sha'],filename=p.name,bytes=p.stat().st_size,notes='Verified public Figure.NZ table download and table-specific CC BY 4.0. Original MBIE workbook itself not downloaded. Historical vintage December 2025, unadjusted index (Dec 2010=100), may be subsequently revised. No 2026 quarter index levels, counts, salary or cross-dimension joins; do not splice with later report snapshot.')
+    url='https://figure.nz/table/'+conf['table'];meta=dict(dataset='mbie-historical-'+kind,title='MBIE Jobs Online via Figure.NZ · '+group+' (2010 Q4–2025 Q4)',published='2026-01-30',retrieved=conf.get('retrieved','2026-12-31T12:25:59+00:00'),source_url=url,download_url=url+'/download',attribution='Source: Ministry of Business, Innovation, and Employment via Figure.NZ under CC BY 4.0. Original MBIE release December 2025; published January 30, 2026. SkillsPulse reformats labels/quarters, does not imply endorsement.',licence_url=LICENCE,sha256=conf['sha'],filename=p.name,bytes=p.stat().st_size,notes='Verified public Figure.NZ table download and table-specific CC BY 4.0. Original MBIE workbook itself not downloaded. Historical vintage December 2025, unadjusted index (Dec 2010=100), may be subsequently revised. No 2026 quarter index levels, counts, salary or cross-dimension joins; do not splice with later report snapshot.')
     return meta,list(series.values()),obs
+
+def install_reviewed_small_sources(raw,reviewed=None):
+    """Copy only explicitly licensed, exact checked-in small aggregate CSVs; no silent overwrite."""
+    raw=Path(raw);reviewed=Path(reviewed) if reviewed else ROOT/'docs/reviewed-data';raw.mkdir(parents=True,exist_ok=True)
+    files={'mbie-sep-2026-report-extract.csv':MBIE_REPORT_HASH}|{f'figure-{k}.csv':v['sha'] for k,v in FIGURE_TABLES.items()}
+    for filename,sha in files.items():
+        src=reviewed/filename;dst=raw/filename
+        if not src.is_file() or file_sha(src)!=sha:raise ValueError('reviewed small source is missing or changed: '+filename)
+        if dst.exists():
+            if file_sha(dst)!=sha:raise ValueError('existing raw source differs: '+filename)
+            continue
+        with dst.open('xb') as out:out.write(src.read_bytes())
+        if file_sha(dst)!=sha:raise ValueError('copied raw source differs: '+filename)
 
 def main():
     ap=argparse.ArgumentParser(description='Import reviewed official government statistical artifacts');ap.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');ap.add_argument('--stats-file',type=Path,default=ROOT/'data/raw/business-employment-data-september-2026-quarter.zip');ap.add_argument('--download',action='store_true');ap.add_argument('--lms-file',type=Path,default=ROOT/'data/raw/labour-market-statistics-september-2026-quarter.zip');ap.add_argument('--mbie-snapshot',type=Path,default=ROOT/'data/raw/mbie-sep-2026-report-extract.csv');args=ap.parse_args()
     from .lms import LMS_URL,LMS_HASH,parse_lms
     if args.download:
+        install_reviewed_small_sources(ROOT/'data/raw')
         fetch_pinned(STATS_URL,args.stats_file,STATS_HASH)
         fetch_pinned(LMS_URL,args.lms_file,LMS_HASH)
     print(json.dumps(import_release(args.db,*parse_stats(args.stats_file)),ensure_ascii=False))

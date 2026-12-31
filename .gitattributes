@@ -1,0 +1,2 @@
+# Preserve verified upstream CSV bytes and SHA-256 on Windows as well as Linux.
+docs/reviewed-data/*.csv -text -diff

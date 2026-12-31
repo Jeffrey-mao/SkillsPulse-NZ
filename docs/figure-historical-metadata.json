@@ -7,7 +7,7 @@
   "attribution": "Sourced from Ministry of Business, Innovation, and Employment via Figure.NZ under CC BY 4.0. Original MBIE release December 2025; published January 30, 2026. Values reformatted only in the dashboard if transformed.",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "attribution_guidance": "https://tohu.figure.nz/external/use_figurenz/",
-  "methodology": "Unadjusted All Vacancies Index with Dec 2010 = 100. Online advertisement index, not advertised vacancy or total job counts, not employment. Broad occupational groups; separate regional totals and national occupations. Prefer annual comparisons; historical old vintage can be revised. Do not merge/splice with 2026Q3 report annual-change snapshot, current CSV remains blocked; no 2026 history supplied by these files. Table-level license verified from both actual HTML pages.",
+  "methodology": "Unadjusted All Vacancies Index with Dec 2010 = 100. Online advertisement index, not advertised vacancy or total job counts, not employment. Broad occupational groups; separate regional totals and national occupations. Prefer annual comparisons; historical old vintage can be revised. Do not merge/splice with 2026Q3 report annual-change snapshot, current CSV remains blocked; no 2026 history supplied by these files. Table-level license verified from both actual HTML pages. Phase 3 adds broad ANZSCO skill-level and self-classified industry contrasts; no individual skill tags or cross-dimension estimates.",
   "source_landing_url": "https://www.mbie.govt.nz/business-and-employment/employment-and-skills/labour-market-reports-data-and-analysis/jobs-online/",
   "tables": {
     "occupation": {
@@ -177,6 +177,104 @@
       "license": "CC BY 4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
       "provenance": "Figure.NZ table page names provider Ministry of Business, Innovation, and Employment, source workbook Jobs Online: All vacancies unadjusted December 2025, sheet Data; dataset originally released January 30, 2026. Actual published table download bytes; provider workbook not downloaded."
+    },
+    "skill": {
+      "table_url": "https://figure.nz/table/LTIER6d4wjxFL01d",
+      "download_url": "https://figure.nz/table/LTIER6d4wjxFL01d/download",
+      "file": "figure-skill.csv",
+      "sha256": "ae68aa658337fbf3f306e0d9b6d246f47b5bc45d9e5bf5b1733772f3621d29c1",
+      "bytes": 54765,
+      "rows": 427,
+      "series": 7,
+      "source_range": "AD10:AJ70",
+      "schema": [
+        "Quarter",
+        "Skill level",
+        "Measure",
+        "Value",
+        "Value Unit",
+        "Value Label",
+        "Null Reason"
+      ],
+      "categories": [
+        "Highly skilled",
+        "Low skilled",
+        "Semi-skilled",
+        "Skilled",
+        "Total skilled",
+        "Total unskilled",
+        "Unskilled"
+      ],
+      "latest_values_2025Q4": {
+        "Highly skilled": "111.22",
+        "Skilled": "142.54",
+        "Semi-skilled": "240.33",
+        "Low skilled": "154.2",
+        "Unskilled": "186.5",
+        "Total skilled": "130.9",
+        "Total unskilled": "162.3"
+      },
+      "periods": 61,
+      "earliest_quarter": "2010 Q4",
+      "last_quarter": "2025 Q4",
+      "duplicates": 0,
+      "missing_value_count": 0,
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-31T20:36:27+00:00",
+      "provenance": "Table-specific license verified in actual Figure.NZ HTML; direct CSV download. Original provider workbook not downloaded. Source label spelling preserved; no source code column in these two tables. Total skilled/unskilled overlap constituent levels, indices not additive."
+    },
+    "industry": {
+      "table_url": "https://figure.nz/table/Z29JweRQL8OMc9d5",
+      "download_url": "https://figure.nz/table/Z29JweRQL8OMc9d5/download",
+      "file": "figure-industry.csv",
+      "sha256": "cbf501fe9d1923bfc709b29c23d8daffb5d6c1cd3ffa208dad56908063f3002f",
+      "bytes": 66949,
+      "rows": 610,
+      "series": 10,
+      "source_range": "L10:U70",
+      "schema": [
+        "Quarter",
+        "Industry",
+        "Measure",
+        "Value",
+        "Value Unit",
+        "Value Label",
+        "Null Reason"
+      ],
+      "categories": [
+        "Accounting",
+        "Construction",
+        "Education",
+        "Health",
+        "Hospitalty",
+        "IT",
+        "Manufacturing",
+        "Other",
+        "Primary",
+        "Sales"
+      ],
+      "latest_values_2025Q4": {
+        "Accounting": "104.05",
+        "Construction": "201.23",
+        "Education": "126.05",
+        "Health": "213.97",
+        "Hospitalty": "175.95",
+        "IT": "47.26",
+        "Manufacturing": "197.59",
+        "Primary": "248.28",
+        "Sales": "92.67",
+        "Other": "280.83"
+      },
+      "periods": 61,
+      "earliest_quarter": "2010 Q4",
+      "last_quarter": "2025 Q4",
+      "duplicates": 0,
+      "missing_value_count": 0,
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-31T20:37:02+00:00",
+      "provenance": "Table-specific license verified in actual Figure.NZ HTML; direct CSV download. Original provider workbook not downloaded. Source label spelling preserved; no source code column in these two tables. Total skilled/unskilled overlap constituent levels, indices not additive."
     }
   }
 }

@@ -1,0 +1,7 @@
+# ADR 0003 — Local AI evidence selection and reviewed release lifecycle
+
+Decision: retain the deterministic allow-listed query parser and read-only statistical SQL. Optional Qwen model runs on authenticated loopback, receives only already-resolved public facts, returns a schema constrained allowed identifier. App renders corresponding deterministic source value and comparison. No model-generated SQL, numbers, URLs or unrestricted prose, no user query forwarded to model. Single bounded inference, no redirects or proxy, fallback on failure or invalid selection. This is deliberately narrow because statistical transparency and data safety beat a convincing fabrication. A later free-form analyst would need explicit evaluation against verified source evidence.
+
+Keep same-vintage comparisons to identical metric, group, adjustment, unit and requested quarter. Permit different scope labels only within that comparable set; missing values remain null. Broad skill categories are not individual skill-tag observations and categories may overlap.
+
+For updates, acquire official independent release artifacts, pin exact bytes, validate schema and anchors, stage separately, deep reconcile every reviewed cell, preserve old releases, back up, activate only explicitly. Future schema revisions require review. Local prototype is not publicly deployed or production multi-tenant; no model/runtime binaries and no private user information in Git.

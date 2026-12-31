@@ -1,6 +1,6 @@
-# SkillsPulse NZ | 新西兰就业数据分析 · Phase 2
+# SkillsPulse NZ | 新西兰就业数据分析 · Phase 3
 
-A local-first, bilingual labour market explorer with controlled statistical questions and evidence reports built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
+A local-first, bilingual labour market explorer with controlled statistical questions, cross-series benchmarks, evidence reports and optional authenticated local AI built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
 
 ## Run | 使用
 
@@ -11,14 +11,18 @@ python -m skillspulse.import_data
 python -m skillspulse.server
 ```
 
-Open **http://127.0.0.1:8765**. The server is intentionally local-only, read-only, and does not upload data. Change port with `--port 8766`. `Ctrl+C` stops it. On Windows, if `python` is not found use `py -3`. The package includes reviewed raw source artifacts and a ready-to-use derived database. Importing again is safe/idempotent. For source code alone, the Stats download can be fetched using `python -m skillspulse.import_data --download`; a new/unexpected file must pass separate review rather than being silently accepted. The full MBIE raw CSV remains inaccessible and is not pretended to be present.
+Open **http://127.0.0.1:8765**. The server is intentionally local-only, read-only, and does not upload data. Change port with `--port 8766`. `Ctrl+C` stops it. On Windows, if `python` is not found use `py -3`. The package includes reviewed raw source artifacts and a ready-to-use derived database. Importing again is safe/idempotent. For source code alone, `python -m skillspulse.import_data --download` restores the checked-in, explicitly licensed small data files, and downloads the two reviewed Stats NZ ZIPs from the official source. All source bytes are verified against exact hashes; a new/unexpected file must pass separate review rather than being silently accepted. The full MBIE raw CSV remains inaccessible and is not pretended to be present.
 
 ## What's included
 - Stats NZ business employment release September 2026: 462 published series, 26,833 observations, 62 quarters, with 2,839 suppression cells explicitly null.
 - MBIE report snapshot 2026 Q3: 28 national, regional, industry and occupational **annual percentage changes**, no invented index levels or history.
 - Two independently verified Figure.NZ historical MBIE CSVs, ending December 2025: eight occupation and ten regional series; 1,098 values, full 61 quarters per series, base Dec 2010=100.
-- Phase 2 adds 51 official Stats NZ HLFS/QES labour market series and 8,085 actual observations; national/region employment and unemployment rates, national/sector/industry average ordinary-time hourly earnings (gross mean). Total **559 series and 36,044 records across five independent release keys**. These values are statistical data observations, **not vacancies or 27,959 jobs**.
-- English/Chinese deterministic natural query and downloadable evidence report (no AI or arbitrary SQL; queries unsupported metrics refuse), supported dimension/metric/adjustment filters, keyword search, historical charts, source trace, exact CSV export, responsive narrow screen. Publisher category names and attribution text remain original English. Comparison shows year-over-year level change; total earnings uses matching four actual quarters. Report snapshot displays no inferred history.
+- Phase 2 adds 51 official Stats NZ HLFS/QES labour market series and 8,085 actual observations; national/region employment and unemployment rates, national/sector/industry average ordinary-time hourly earnings (gross mean). Total 559 series and 36,044 records across five independent release keys (Phase 2 baseline). These values are statistical data observations, **not vacancies or 27,959 jobs**.
+- English/Chinese deterministic natural query and downloadable evidence report (no arbitrary SQL; unsupported metrics refuse), supported dimension/metric/adjustment filters, keyword search, historical charts, source trace, exact CSV export, responsive narrow screen. Publisher category names and attribution text remain original English. Comparison shows year-over-year level change; total earnings uses matching four actual quarters. Report snapshot displays no inferred history.
+
+- Phase 3 adds 10 historical industry and 7 broad ANZSCO skill-level indices via CC BY 4.0 Figure.NZ (1,037 actual observations, 2010Q4–2025Q4), bringing the verified total to **576 series / 37,081 observations / seven releases**. Historical index is not an absolute vacancy count, individual skill mention, certification or current-quarter data. Industry label groups are not exact ANZSIC definitions.
+- New bilingual benchmark compares 2–6 series of the same release, group, indicator, unit, adjustment and requested quarter with source-linked CSV export. No missing-value backfill or overlapping-group summation. New integrity panel reports total source coverage, suppressions, and database integrity. The reviewed snapshot stage/deep-reconciliation/activate/backup workflow verifies every raw cell before activation.
+- Optional actual local Qwen 0.5B inference chooses evidence focus only from verified statistics; exact numbers still come from SQLite. Authentication and schema validation, labelled fallback, no paid API. See [local AI setup](docs/LOCAL-AI.md) and [deployment/refresh](docs/DEPLOYMENT-AND-REFRESH.md).
 
 ## Test
 ```bash
@@ -28,10 +32,12 @@ python -m pip install playwright
 python -m playwright install chromium
 python -m tests.browser_e2e
 python -m tests.browser_phase2
+python -m tests.browser_phase3
+python -m skillspulse.refresh check --deep
 ```
-Set `SKILLSPULSE_CHROMIUM` to an existing Chrome/Chromium executable if desired. Tested actual browser in Dot cloud, not Windows/macOS installation or a phone. No auth, multi-user hosting, automated refresh, forecast, individual/occupation salary, median hourly pay dataset, detailed occupation CSV, or LLM/AI inference in Phase 2. No public repo/release.
+Set `SKILLSPULSE_CHROMIUM` to an existing Chrome/Chromium executable if desired. Tested actual Chromium and local CPU LLM in the isolated Linux cloud, not a Windows installation or a phone. Application remains local-only with no organizational identity, multi-user hosting, automatic ingestion of unreviewed new datasets, causal predictions, individual/occupation salary, median hourly pay dataset, or detailed skills tags. The model is optional, not a free-form analyst. No public deployment.
 
 ## Source licences and engineering notes
 Original/derived public data credits, exact hashes, source scope and permissions are detailed in [DATA-DICTIONARY](docs/DATA-DICTIONARY.md), [glossary](GLOSSARY.md), [ADR](docs/adr/0001-statistical-series-before-ai.md) and [tools workflow](docs/TOOLS-AND-PHASE1.md). Code remains a local private working project; data source licences apply to data, not automatically to the software. The official government marks/graphics are not used.
 
-Phase 1 is preserved separately. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
+Phase 1 and Phase 2 are preserved separately with Git history. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
