@@ -1,0 +1,47 @@
+"""Create an auditable offline Windows x64 portable staging folder, without compiling on Linux."""
+from __future__ import annotations
+import argparse,hashlib,json,shutil,stat,zipfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+RUNTIME_URL='https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip'
+RUNTIME_SHA='52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964'
+RUNTIME_BYTES=12663205
+
+def sha(path):
+ h=hashlib.sha256()
+ with Path(path).open('rb') as f:
+  for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
+ return h.hexdigest()
+
+def package(runtime,output):
+ runtime=Path(runtime).resolve();output=Path(output).resolve()
+ if runtime.stat().st_size!=RUNTIME_BYTES or sha(runtime)!=RUNTIME_SHA:raise ValueError('official embedded Python SHA-256/size mismatch')
+ if output.exists():raise ValueError('output must be a new directory')
+ output.mkdir(parents=True)
+ try:
+  runtime_dir=output/'runtime';runtime_dir.mkdir()
+  with zipfile.ZipFile(runtime) as z:
+   infos=z.infolist()
+   if len(infos)!=37 or sum(x.file_size for x in infos)>30_000_000 or any(Path(x.filename).name!=x.filename or x.is_dir() or stat.S_ISLNK(x.external_attr>>16) for x in infos):raise ValueError('unexpected runtime zip entries')
+   if z.testzip() is not None:raise ValueError('corrupt runtime archive')
+   required={'python.exe','pythonw.exe','python314._pth','python314.zip','_sqlite3.pyd','sqlite3.dll','LICENSE.txt'}
+   if not required<=set(z.namelist()):raise ValueError('required embedded runtime members missing')
+   for e in infos:(runtime_dir/e.filename).write_bytes(z.read(e))
+  # Isolated Python embedded paths; explicitly include only packaged app and no user site/pip.
+  (runtime_dir/'python314._pth').write_bytes(b'python314.zip\r\n.\r\n..\\app\r\n# import site deliberately disabled\r\n')
+  app=output/'app';app.mkdir()
+  for directory in ('skillspulse','static','docs','data'):
+   shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*'))
+  for file in ('README.md','GLOSSARY.md'):shutil.copy2(ROOT/file,app/file)
+  shutil.copytree(ROOT/'tools/windows',output/'launcher')
+  (output/'models'/'llama').mkdir(parents=True)
+  (output/'README-FIRST.txt').write_text('SkillsPulse NZ Windows x64 portable staging folder\nBuild native launchers first with launcher/Build-Launchers.ps1 on Windows. Then double-click SkillsPulse.exe. Use Stop SkillsPulse.exe to stop the authenticated local service. No system Python, administrator, npm or paid API is needed. Optional AI requires separate verified downloads; see app/docs/WINDOWS-PORTABLE.md and app/docs/LOCAL-AI.md.\n请完整解压目录。此为 Windows 编译待验收包，编译完成后双击 SkillsPulse.exe；关闭服务请使用 Stop SkillsPulse.exe。AI 可选，不自动下载或收费。\n',encoding='utf-8-sig')
+  manifest={p.relative_to(output).as_posix():{'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted(output.rglob('*')) if p.is_file()}
+  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase4','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
+  return {'files':len(manifest),'bytes':sum(v['bytes'] for v in manifest.values()),'output':str(output)}
+ except Exception:
+  # Output was newly created for this operation; no pre-existing user directory is deleted.
+  shutil.rmtree(output);raise
+
+if __name__=='__main__':
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--runtime-zip',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args();print(json.dumps(package(a.runtime_zip,a.output),indent=2))

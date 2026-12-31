@@ -1,7 +1,7 @@
 """Local deterministic English/Chinese statistical questions, with conservative refusal."""
 from __future__ import annotations
 import re,unicodedata
-from .db import list_releases,catalog,trend
+from .query_cache import list_releases,catalog,trend
 
 METRICS={
  'Unemployment rate':('stats-lms',['unemployment rate','jobless rate','失业率']),
@@ -16,12 +16,13 @@ ALIASES={'new zealand':'New Zealand','nz':'New Zealand','national':'New Zealand'
 ALIASES.update({'高技能':'Highly skilled','熟练技能':'Skilled','半熟练技能':'Semi-skilled','低技能':'Low skilled','无技能':'Unskilled','总熟练技能':'Total skilled','总非熟练技能':'Total unskilled','会计':'Accounting','信息技术':'IT','酒店旅游':'Hospitalty','hospitality':'Hospitalty','医疗行业':'Health','教育行业':'Education'})
 NATIONAL={'new zealand','total new zealand','total industry','all industries','all sectors','total','total all industries'}
 ADJUST={'Seasonally adjusted':['seasonally adjusted','seasonal adjusted','季节调整','季调'],'Actual':['not seasonally adjusted','unadjusted','actual','未季调','未调整','实际值','实际'],'Trend':['trend estimate','trend value','趋势估计','趋势值']}
-FILLER_EN=r'\b(?:what|is|are|was|were|the|a|an|of|for|in|at|on|as|latest|current|now|please|show|tell|me|give|data|figure|value|number|report|quarter|region|rate|sector|industry|nationally|today|from|to|how|much|according|stats|statistics|market|and)\b'
+FILLER_EN=r'\b(?:what|is|are|was|were|the|a|an|of|for|in|at|on|as|latest|current|now|please|show|tell|me|give|data|figure|value|number|report|quarter|region|rate|sector|industry|nationally|today|from|to|how|much|according|stats|statistics|market|official|published|and)\b'
 FILLER_ZH=['请问','请告诉我','告诉我','帮我查一下','帮我查询','查询','查看','查一下','请给我','给我','是多少','怎么样','多少','最新','目前','现在','的','在','地区','区域','报告','数据','情况']
 REASONS={
  'unsafe':('This is a read-only statistical query. SQL, instructions, personal records, or commands are unsupported.','仅支持只读统计问题，不支持SQL、指令、私有记录或命令。'),
  'metric':('Please ask for one supported published indicator. Median pay, individual/occupation salary, live vacancies, forecasts and unsupported metrics are not available.','请只查询一个支持的已发布指标。暂不提供中位薪资、个人或职业薪资、实时空缺数、预测及不支持的指标。'),
  'period':('Specify a calendar quarter, for example 2026 Q3, or ask for the latest published observation. No annual estimate or forecast is inferred.','请指定日历季度（如2026 Q3）或最新已发布观测，不推断全年数值或未来数据。'),
+ 'source':('The requested publisher or survey does not provide this exact indicator in the loaded datasets. No other publisher is substituted.','请求的机构或调查在本地数据中没有该指标；不会偷偷改用其他来源。'),
  'scope':('The requested scope or breakdown is ambiguous or not in the published series. Ask for one supported national, region, industry or occupation series.','该范围或分类不明确，或官方没有对应系列。请只查询一个已发布的全国、地区、行业或职业系列。'),
  'adjustment':('The requested adjustment is not published for this indicator and scope.','该指标及范围没有所请求的调整口径。'),
  'unavailable':('No observation is published in the requested quarter; the latest available observation is never substituted.','指定季度没有发布观测；不会用最新值替代。'),
@@ -54,8 +55,10 @@ def parse_period(text):
     quarters=[]
     def add(m):quarters.append(f'{m[1]}-Q{m[2]}');return ' '
     text=re.sub(r'(?<!\d)(\d{4})\s*[- ]?q\s*([1-4])(?!\d)',add,text)
+    def reverse(m):quarters.append(f'{m[2]}-Q{m[1]}');return ' '
+    text=re.sub(r'(?<![a-z0-9])q\s*([1-4])\s+(\d{4})(?!\d)',reverse,text)
     def cn(m):quarters.append(f'{m[1]}-Q'+str('一二三四'.find(m[2])+1 if m[2] in '一二三四' else int(m[2])));return ' '
-    text=re.sub(r'(\d{4})\s*年\s*第?\s*([一二三四1-4])\s*(?:个)?\s*季度',cn,text)
+    text=re.sub(r'(\d{4})\s*年?\s*第?\s*([一二三四1-4])\s*(?:个)?\s*季度',cn,text)
     def month(m):quarters.append(f'{m[1]}-Q'+str(int(m[2])//3));return ' '
     text=re.sub(r'(\d{4})\s*年\s*(3|6|9|12)\s*月(?:季度)?',month,text)
     months={'march':1,'june':2,'september':3,'december':4,'mar':1,'jun':2,'sep':3,'sept':3,'dec':4}
@@ -74,6 +77,11 @@ def answer(db,question):
     text,metrics=remove_phrases(text,[(a,k) for k,(_,aliases) in METRICS.items() for a in aliases])
     if len(metrics)!=1:return problem('metric')
     metric=metrics[0];dataset=METRICS[metric][0]
+    # Interpret publisher/survey qualifiers before aliases such as NZ (geography).
+    # A source explicitly requested by the reader must not be silently replaced.
+    text,sources=remove_phrases(text,[('statistics new zealand','stats'),('stats new zealand','stats'),('stats nz','stats'),('新西兰统计局','stats'),('hlfs','hlfs'),('qes','qes'),('mbie','mbie'),('figure.nz','figure')])
+    allowed={'stats-bed':{'stats'},'stats-lms':{'stats','qes'} if metric=='Average ordinary-time hourly earnings' else {'stats','hlfs'},'historical':{'mbie','figure'},'mbie-report-snapshot':{'mbie'}}[dataset]
+    if any(source not in allowed for source in sources):return problem('source')
     text,period,valid=parse_period(text)
     if not valid:return problem('period')
     text,adjusts=remove_phrases(text,[(a,k) for k,aliases in ADJUST.items() for a in aliases])
@@ -113,7 +121,7 @@ def answer(db,question):
         if any(s['grp']=='National' for _,s in subset):subset=[(r,s) for r,s in subset if s['grp']=='National']
         elif any(s['grp']=='Industry' for _,s in subset):subset=[(r,s) for r,s in subset if s['grp']=='Industry']
     adjust=adjusts[0] if adjusts else ('Seasonally adjusted' if metric in {'Unemployment rate','Employment rate','Filled jobs'} and scope=='New Zealand' else 'Actual')
-    if not adjusts and metric in {'Advertisement volume index','Annual advertisement index change'}:adjust='Unadjusted'
+    if metric in {'Advertisement volume index','Annual advertisement index change'} and (not adjusts or adjust=='Actual'):adjust='Unadjusted'
     subset=[(r,s) for r,s in subset if s['adjustment']==adjust]
     if not subset:return problem('adjustment')
     if len(subset)!=1:return problem('scope')

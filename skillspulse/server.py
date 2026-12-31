@@ -1,51 +1,147 @@
 from __future__ import annotations
-import argparse,csv,io,json,os,re,sqlite3,urllib.parse
+import argparse,csv,io,json,hmac,re,secrets,sqlite3,threading,time,urllib.parse
+from dataclasses import dataclass,field
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
-from .db import list_releases,catalog,trend
+from .query_cache import list_releases,catalog,trend,snapshot_signature,SnapshotChanged
 from .questions import answer,make_report
 from .insights import LocalModel,insight,strict_json
 from .compare import compare
 from .quality import audit
+from .refresh import schedule
+from .overview import overview
+from .evidence import decorate,digest,proof,check_proof
+from .leases import FileLease,db_lease_path
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
-def create_server(db_path,host='127.0.0.1',port=8765,model=None):
+@dataclass(frozen=True)
+class DesktopControl:
+    instance:str
+    token:str=field(repr=False)
+
+class LocalServer(ThreadingHTTPServer):
+    daemon_threads=False
+    block_on_close=True
+    request_queue_size=32
+    def __init__(self,address,handler,lease,workers=24):
+        self.lease=lease;self._slots=threading.BoundedSemaphore(workers);self._metrics_lock=threading.Lock();self._workers=workers;self._active=0;self._completed=0;self._shed=0;self._started=time.monotonic();self._elapsed=0.0;self._status={}
+        super().__init__(address,handler)
+    def get_request(self):
+        conn,address=super().get_request();conn.settimeout(5);return conn,address
+    def process_request(self,request,address):
+        if not self._slots.acquire(blocking=False):
+            with self._metrics_lock:self._shed+=1
+            try:request.sendall(b'HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\nRetry-After: 2\r\n\r\n')
+            except OSError:pass
+            self.shutdown_request(request);return
+        with self._metrics_lock:self._active+=1
+        try:super().process_request(request,address)
+        except Exception:
+            with self._metrics_lock:self._active-=1
+            self._slots.release();raise
+    def process_request_thread(self,request,address):
+        started=time.monotonic()
+        try:super().process_request_thread(request,address)
+        finally:
+            with self._metrics_lock:self._active-=1;self._completed+=1;self._elapsed+=time.monotonic()-started
+            self._slots.release()
+    def record_status(self,code):
+        with self._metrics_lock:self._status[str(code)]=self._status.get(str(code),0)+1
+    def diagnostics(self):
+        with self._metrics_lock:return {'uptime_seconds':round(time.monotonic()-self._started,2),'max_workers':self._workers,'active_connections':self._active,'completed_connections':self._completed,'overload_rejections':self._shed,'mean_connection_ms':round(self._elapsed*1000/self._completed,2) if self._completed else None,'http_status_counts':dict(self._status)}
+    def server_close(self):
+        try:super().server_close()
+        finally:self.lease.release()
+
+def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24):
     db_path=Path(db_path).resolve()
     if not db_path.is_file():raise FileNotFoundError('Database missing; run python -m skillspulse.import_data')
-    if host not in {'127.0.0.1','localhost','::1'}:raise ValueError('Server is loopback only')
+    if host not in {'127.0.0.1','localhost'}:raise ValueError('Server is IPv4 loopback only')
+    if not 1<=workers<=64:raise ValueError('invalid request limit')
+    if control is not None and (not re.fullmatch(r'[a-f0-9]{32}',control.instance) or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',control.token)):raise ValueError('invalid desktop control identity')
+    report_key=secrets.token_bytes(32)
+    baseline_signature=None;memo_lock=threading.RLock();memo={}
+    def changed():
+        try:return baseline_signature!=snapshot_signature(db_path)
+        except OSError:return True
+    def memo_public(name,compute):
+        with memo_lock:
+            if changed():raise SnapshotChanged('database changed; stop and review before restart')
+            if name not in memo:
+                value=compute()
+                if changed():raise SnapshotChanged('database changed during read')
+                memo[name]=json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':'))
+            payload=memo[name]
+        return json.loads(payload)
+
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.3'
+        server_version='SkillsPulse/0.4'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
-            self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
+            # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
+            if code==200 and self.path.startswith('/api/') and not self.path.startswith(('/api/desktop/','/api/health')) and changed():
+                code=503;body=b'{"error":"database snapshot changed; stop and verify before restarting"}';mime='application/json; charset=utf-8';headers=None
+            self.server.record_status(code);self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
             for k,v in (headers or {}).items():self.send_header(k,v)
             self.end_headers()
             try:self.wfile.write(body)
-            except (BrokenPipeError,ConnectionResetError):pass
+            except (BrokenPipeError,ConnectionResetError,TimeoutError):pass
         def data(self,body,code=200): self.send_content(code,json.dumps(body,ensure_ascii=False,allow_nan=False).encode(),'application/json; charset=utf-8')
         def valid_host(self):
+            if len(self.headers.get_all('Host',[]))!=1:return False
             host=self.headers.get('Host','').lower()
-            return bool(re.fullmatch(r'(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?',host))
+            port=self.server.server_address[1]
+            return host in {f'127.0.0.1:{port}',f'localhost:{port}'} or (port==80 and host in {'localhost','127.0.0.1'})
+        def cross_origin(self):
+            origins=self.headers.get_all('Origin',[])
+            return len(origins)>1 or bool(origins and origins[0]!='http://'+self.headers.get('Host','')) or self.headers.get('Sec-Fetch-Site') not in {None,'same-origin','none'}
+        def desktop_authorized(self):
+            auth=self.headers.get_all('Authorization',[])
+            return control is not None and len(auth)==1 and hmac.compare_digest(auth[0].encode('utf-8'),('Bearer '+control.token).encode('utf-8'))
+
         def do_GET(self):
             # Only local Host; no cross-origin access/SSRF or path traversal. Host without port allowed.
             if not self.valid_host():return self.data({'error':'invalid host'},400)
             if len(self.path)>8192:return self.data({'error':'request too long'},414)
-            url=urllib.parse.urlsplit(self.path);path=url.path
+            if self.cross_origin():return self.data({'error':'cross-origin request denied'},403)
             try:
+                url=urllib.parse.urlsplit(self.path);path=url.path
+                if url.scheme or url.netloc or not path.startswith('/') or url.fragment:raise ValueError('invalid request path')
+                if path.startswith('/api/') and not path.startswith(('/api/desktop/','/api/health')) and changed():return self.data({'error':'database snapshot changed; stop and verify before restarting'},503)
                 params=urllib.parse.parse_qs(url.query,strict_parsing=True,keep_blank_values=True,max_num_fields=4)
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
+                if path=='/api/desktop/ping':
+                    if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.4','model':model is not None})
                 if path in {'/api/question','/api/report'}:
-                    if set(params)!={'q'} or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
-                    result=answer(db_path,params['q'][0])
+                    allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
+                    if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
+                    result=decorate(answer(db_path,params['q'][0]))
                     if path=='/api/question':return self.data(result)
+                    if 'digest' in params and (not re.fullmatch(r'[a-f0-9]{64}',params['digest'][0]) or not hmac.compare_digest(params['digest'][0],result['evidence_digest'])):return self.data({'error':'stale evidence, rerun question'},409)
                     if not result.get('source'):return self.data({'error':'no source evidence for a report'},400)
-                    return self.send_content(200,make_report(result).encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
+                    report=make_report(result)+'\nEvidence snapshot SHA-256: '+result['evidence_digest']+'\n'
+                    if 'focus' in params:
+                        try:fact,mode=check_proof(report_key,result,params['focus'][0],params['proof'][0])
+                        except ValueError:return self.data({'error':'stale or invalid evidence focus, rerun question'},409)
+                        report+='\n## Evidence focus\nMode: '+mode+' (session-verified choice; source values determined by the statistical database)\n\n'+fact['message_en']+'\n\n'+fact['message_zh']+'\n'
+                    return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
+                if path=='/api/health':
+                    if params:raise ValueError('unexpected parameter')
+                    result={'version':'0.4','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    return self.data(result,200 if result['database_ready'] else 503)
+                if path=='/api/overview':
+                    if params:raise ValueError('unexpected parameter')
+                    return self.data(memo_public('overview',lambda:overview(db_path)))
+                if path=='/api/release-calendar':
+                    if params:raise ValueError('unexpected parameter')
+                    return self.data(schedule())
                 if path=='/api/model':
                     if params:raise ValueError('unexpected parameter')
                     return self.data({'configured':model is not None,'mode':'optional_local_evidence_focus','model':model.name if model is not None else None})
                 if path=='/api/quality':
                     if params:raise ValueError('unexpected parameter')
-                    return self.data(audit(db_path))
+                    return self.data(memo_public('quality',lambda:audit(db_path)))
                 if path in {'/api/compare','/api/compare-csv'}:
                     if set(params) not in ({'release','series'},{'release','series','period'}):raise ValueError('release and series required')
                     result=compare(db_path,params['release'][0],params['series'][0].split(','),params.get('period',[None])[0] or None)
@@ -74,13 +170,15 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None):
                 return self.data({'error':'not found'},404)
             except ValueError:return self.data({'error':'invalid query'},400)
             except LookupError:return self.data({'error':'series or release not found'},404)
-            except sqlite3.Error:return self.data({'error':'data store unavailable'},503)
+            except (sqlite3.Error,SnapshotChanged):return self.data({'error':'data store unavailable or snapshot changed'},503)
         def do_POST(self):
             if not self.valid_host():return self.data({'error':'invalid host'},400)
+            if self.cross_origin():return self.data({'error':'cross-origin request denied'},403)
+            if self.path=='/api/desktop/shutdown':
+                if not self.desktop_authorized() or self.headers.get('Transfer-Encoding') or self.headers.get_all('Content-Length',['0'])!=['0']:return self.data({'error':'desktop authorization required'},403)
+                self.data({'stopping':True});threading.Thread(target=self.server.shutdown,daemon=True).start();return
             if self.path!='/api/insight':return self.data({'error':'read only'},405)
-            origin=self.headers.get('Origin')
-            if origin and origin!='http://'+self.headers.get('Host',''):return self.data({'error':'cross-origin request denied'},403)
-            if self.headers.get('Sec-Fetch-Site') not in {None,'same-origin','none'}:return self.data({'error':'cross-origin request denied'},403)
+            if changed():return self.data({'error':'database snapshot changed; stop and verify before restarting'},503)
             if self.headers.get('Transfer-Encoding') or self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':return self.data({'error':'JSON body required'},415)
             try:
                 if len(self.headers.get_all('Content-Length',[]))!=1:return self.data({'error':'one Content-Length required'},400)
@@ -89,11 +187,16 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None):
                 self.connection.settimeout(5)
                 body=strict_json(self.rfile.read(n))
                 if not isinstance(body,dict) or set(body)!={'question'} or not isinstance(body['question'],str) or not 1<=len(body['question'].strip())<=400:return self.data({'error':'one bounded question required'},400)
-                return self.data(insight(db_path,body['question'],model))
+                result=insight(db_path,body['question'],model);result['answer']=decorate(result['answer']);result['report_proof']=proof(report_key,result['answer']['evidence_digest'],result['focus'],result['mode']) if result['focus'] is not None else None
+                return self.data(result)
             except (ValueError,UnicodeError,TimeoutError):return self.data({'error':'invalid JSON request'},400)
-            except sqlite3.Error:return self.data({'error':'data store unavailable'},503)
+            except (sqlite3.Error,SnapshotChanged):return self.data({'error':'data store unavailable or snapshot changed'},503)
 
-    return ThreadingHTTPServer((host,port),Handler)
+    lease=FileLease(db_lease_path(db_path)).acquire()
+    try:
+        baseline_signature=snapshot_signature(db_path)
+        return LocalServer((host,port),Handler,lease,workers)
+    except Exception:lease.release();raise
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');p.add_argument('--port',type=int,default=8765);a=p.parse_args();server=create_server(a.db,port=a.port,model=LocalModel.from_env())

@@ -44,7 +44,7 @@ def import_release(path, meta, series, observations):
         if key in seen:raise ValueError(f'duplicate observation {key}')
         seen.add(key); counts[o.series_id]+=1
         if o.value is None and not o.status: raise ValueError('missing value needs source status')
-        if o.value is not None and (not math.isfinite(o.value) or (o.value<0 and specs[o.series_id].unit!='Percent change (year-on-year)')):raise ValueError('invalid nonnegative metric')
+        if o.value is not None and (type(o.value) not in (int,float) or not math.isfinite(o.value) or (o.value<0 and specs[o.series_id].unit!='Percent change (year-on-year)') or (specs[o.series_id].unit=='Percent rate' and o.value>100)):raise ValueError('invalid nonnegative metric')
     if not observations or any(not n for n in counts.values()):raise ValueError('empty series')
     initialize(path)
     release_id=meta['dataset']+'-'+meta['sha256'][:20]
@@ -53,7 +53,7 @@ def import_release(path, meta, series, observations):
             old=con.execute('SELECT * FROM releases WHERE dataset=? AND sha256=?',(meta['dataset'],meta['sha256'])).fetchone()
             if old:
                 if old['id']!=release_id:raise ValueError('existing artifact ID mismatch')
-                con.execute('INSERT INTO active VALUES(?,?) ON CONFLICT(dataset) DO UPDATE SET release_id=excluded.release_id',(meta['dataset'],release_id)); return {'release_id':release_id,'idempotent':True,'series':len(series),'observations':len(observations)}
+                con.execute('INSERT INTO active VALUES(?,?) ON CONFLICT(dataset) DO UPDATE SET release_id=excluded.release_id WHERE active.release_id<>excluded.release_id',(meta['dataset'],release_id)); return {'release_id':release_id,'idempotent':True,'series':len(series),'observations':len(observations)}
             keys=('dataset','title','published','retrieved','source_url','download_url','attribution','licence_url','sha256','filename','bytes','notes')
             con.execute('INSERT INTO releases VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(release_id,*[meta[k] for k in keys]))
             con.executemany('INSERT INTO series VALUES(?,?,?,?,?,?,?,?,?)',[(release_id,s.id,s.label,s.group,s.unit,s.adjustment,json.dumps(s.dimensions,ensure_ascii=False,sort_keys=True),s.metric,s.caveat) for s in series])

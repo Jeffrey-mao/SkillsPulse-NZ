@@ -11,7 +11,8 @@ def strict_json(data):
             if k in out:raise ValueError('duplicate JSON field')
             out[k]=v
         return out
-    return json.loads(data,object_pairs_hook=unique)
+    def nonfinite(value):raise ValueError('nonfinite JSON value')
+    return json.loads(data,object_pairs_hook=unique,parse_constant=nonfinite)
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):

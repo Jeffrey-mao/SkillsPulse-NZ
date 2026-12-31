@@ -1,6 +1,10 @@
-# SkillsPulse NZ | 新西兰就业数据分析 · Phase 3
+# SkillsPulse NZ | 新西兰就业数据分析 · Phase 4
 
 A local-first, bilingual labour market explorer with controlled statistical questions, cross-series benchmarks, evidence reports and optional authenticated local AI built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
+
+## Windows portable | Windows 一键运行
+
+Use the complete verified Windows portable folder, not just an EXE. Double-click `SkillsPulse.exe` to open the application, `Stop SkillsPulse.exe` to stop only its local instance. The optional `SkillsPulse AI.exe` requires a separately downloaded, verified model; it falls back to rules if unavailable. See [Windows build/acceptance guide](docs/WINDOWS-PORTABLE.md). Source-only users can run the Python entry point below.
 
 ## Run | 使用
 
@@ -24,6 +28,13 @@ Open **http://127.0.0.1:8765**. The server is intentionally local-only, read-onl
 - New bilingual benchmark compares 2–6 series of the same release, group, indicator, unit, adjustment and requested quarter with source-linked CSV export. No missing-value backfill or overlapping-group summation. New integrity panel reports total source coverage, suppressions, and database integrity. The reviewed snapshot stage/deep-reconciliation/activate/backup workflow verifies every raw cell before activation.
 - Optional actual local Qwen 0.5B inference chooses evidence focus only from verified statistics; exact numbers still come from SQLite. Authentication and schema validation, labelled fallback, no paid API. See [local AI setup](docs/LOCAL-AI.md) and [deployment/refresh](docs/DEPLOYMENT-AND-REFRESH.md).
 
+## Phase 4 changes
+
+- First screen shows four measured national indicators with exact dates, units and direct evidence links. Local diagnostics, bilingual navigation and response/error recovery are clearer on desktop and narrow screens. No statistical scope has been silently broadened.
+- The signed, session-bound local evidence export binds the selected focus to its original statistical result; stale or altered evidence is rejected. Source-specific questions disambiguate Stats NZ and MBIE. Source summaries and immutable snapshot query caches help reduce concurrent latency.
+- Reviewed data can be rebuilt with backup in one explicit command; a calendar-aware discovery check finds potential official release publication entries but does not accept new unreviewed downloads. The service holds a database lease and rejects an externally changed snapshot until restart.
+- Native Windows launchers, isolated portable Python runtime, authenticated localhost reuse and stop, automatic port collision recovery, optional verified local model and safe lifecycle diagnostics. See [Phase 4 verification](docs/PHASE4-VERIFICATION.md).
+
 ## Test
 ```bash
 python -m unittest discover -s tests -v
@@ -33,11 +44,13 @@ python -m playwright install chromium
 python -m tests.browser_e2e
 python -m tests.browser_phase2
 python -m tests.browser_phase3
+python -m tests.browser_phase4
+python -m tests.benchmark_phase4
 python -m skillspulse.refresh check --deep
 ```
-Set `SKILLSPULSE_CHROMIUM` to an existing Chrome/Chromium executable if desired. Tested actual Chromium and local CPU LLM in the isolated Linux cloud, not a Windows installation or a phone. Application remains local-only with no organizational identity, multi-user hosting, automatic ingestion of unreviewed new datasets, causal predictions, individual/occupation salary, median hourly pay dataset, or detailed skills tags. The model is optional, not a free-form analyst. No public deployment.
+Set `SKILLSPULSE_CHROMIUM` to an existing Chrome/Chromium executable if desired. Tested actual Chromium and local CPU LLM in the isolated Linux cloud; native Windows launchers and port handling were independently tested on Windows in a staging candidate. Final Windows package/device acceptance is a separate handoff gate; physical phone and organizational deployment remain unverified. Application remains local-only with no organizational identity, multi-user hosting, automatic ingestion of unreviewed new datasets, causal predictions, individual/occupation salary, median hourly pay dataset, or detailed skills tags. The model is optional, not a free-form analyst. No public deployment.
 
 ## Source licences and engineering notes
 Original/derived public data credits, exact hashes, source scope and permissions are detailed in [DATA-DICTIONARY](docs/DATA-DICTIONARY.md), [glossary](GLOSSARY.md), [ADR](docs/adr/0001-statistical-series-before-ai.md) and [tools workflow](docs/TOOLS-AND-PHASE1.md). Code remains a local private working project; data source licences apply to data, not automatically to the software. The official government marks/graphics are not used.
 
-Phase 1 and Phase 2 are preserved separately with Git history. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
+Phase 1, Phase 2 and Phase 3 are preserved with Git history; this phase is an incremental descendant. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
