@@ -137,7 +137,7 @@ def answer(db,question):
         if all(o is not None and o['value'] is not None for o in recent+prior):
             a=sum(o['value'] for o in recent);b=sum(o['value'] for o in prior)
             if b:comp['four_quarter_year_on_year']={'period':prior[0]['period'],'value':round(b,5),'current_four_quarter_sum':round(a,5),'change':round((a/b-1)*100,5),'unit':'percent','method':'sum of four matching actual quarters'}
-    return {'status':'ok','selection':selection,'source':src,'observation':obs,'comparisons':comp,'message_en':'Exact published series; deterministic lookup, no AI or prediction.','message_zh':'已发布的确切统计系列；确定性查询，无AI生成或预测。'}
+    return {'status':'ok','selection':selection,'source':src,'observation':obs,'comparisons':comp,'message_en':'Exact published series; deterministic numerical lookup, no generated figures or prediction.','message_zh':'已发布的确切统计系列；确定性数值查询，不生成数字或预测。'}
 
 def make_report(a):
     # Only structured fields from the controlled query output, never raw user prompt.
