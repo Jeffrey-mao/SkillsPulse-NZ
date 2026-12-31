@@ -1,0 +1,182 @@
+{
+  "dataset": "Jobs Online December 2025 edition via Figure.NZ",
+  "reference_period": "2010 Q4–2025 Q4 historical series; published source version Jan 30, 2026",
+  "fetched_at_utc": "2026-12-31T12:25:59.081264+00:00",
+  "source_provider": "Ministry of Business, Innovation, and Employment",
+  "distributor": "Figure.NZ",
+  "attribution": "Sourced from Ministry of Business, Innovation, and Employment via Figure.NZ under CC BY 4.0. Original MBIE release December 2025; published January 30, 2026. Values reformatted only in the dashboard if transformed.",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution_guidance": "https://tohu.figure.nz/external/use_figurenz/",
+  "methodology": "Unadjusted All Vacancies Index with Dec 2010 = 100. Online advertisement index, not advertised vacancy or total job counts, not employment. Broad occupational groups; separate regional totals and national occupations. Prefer annual comparisons; historical old vintage can be revised. Do not merge/splice with 2026Q3 report annual-change snapshot, current CSV remains blocked; no 2026 history supplied by these files. Table-level license verified from both actual HTML pages.",
+  "source_landing_url": "https://www.mbie.govt.nz/business-and-employment/employment-and-skills/labour-market-reports-data-and-analysis/jobs-online/",
+  "tables": {
+    "occupation": {
+      "table_url": "https://figure.nz/table/lxpLv8IlJZcVpLKm",
+      "download_url": "https://figure.nz/table/lxpLv8IlJZcVpLKm/download",
+      "table_id": "NN7fFse7tqWtc3Av",
+      "file": "figure-occupation.csv",
+      "sha256": "edbc81c0b00ce498220487841785e7ed59f0dcb81af51b0df799886761e9f8b9",
+      "bytes": 68344,
+      "rows": 488,
+      "schema": [
+        "Quarter",
+        "Occupation",
+        "Occupation Code",
+        "Measure",
+        "Value",
+        "Value Unit",
+        "Value Label",
+        "Null Reason"
+      ],
+      "category_labels_codes": [
+        [
+          "Clerical and administrative workers",
+          "5"
+        ],
+        [
+          "Community and personal service workers",
+          "4"
+        ],
+        [
+          "Labourers",
+          "8"
+        ],
+        [
+          "Machinery operators and drivers",
+          "7"
+        ],
+        [
+          "Managers",
+          "1"
+        ],
+        [
+          "Professionals",
+          "2"
+        ],
+        [
+          "Sales workers",
+          "6"
+        ],
+        [
+          "Technicians and trades workers",
+          "3"
+        ]
+      ],
+      "source_range": "V10:AC70",
+      "measure": [
+        "Volume of jobs advertised online in all industries and regions"
+      ],
+      "latest_values_2025Q4": {
+        "Managers": "100.8",
+        "Professionals": "119.5",
+        "Technicians and trades workers": "207.2",
+        "Community and personal service workers": "207.5",
+        "Clerical and administrative workers": "112.1",
+        "Sales workers": "130.6",
+        "Machinery operators and drivers": "281.5",
+        "Labourers": "280.1"
+      },
+      "periods": 61,
+      "earliest_quarter": "2010 Q4",
+      "last_quarter": "2025 Q4",
+      "duplicates": 0,
+      "missing_value_count": 0,
+      "null_reason_count": 0,
+      "base_validation": "8 categories at 100 in 2010 Q4",
+      "minimum": "71",
+      "maximum": "840",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "provenance": "Figure.NZ table page names provider Ministry of Business, Innovation, and Employment, source workbook Jobs Online: All vacancies unadjusted December 2025, sheet Data; dataset originally released January 30, 2026. Actual published table download bytes; provider workbook not downloaded."
+    },
+    "region": {
+      "table_url": "https://figure.nz/table/tPAKbVp6SURS9IX2",
+      "download_url": "https://figure.nz/table/tPAKbVp6SURS9IX2/download",
+      "table_id": "sV5hUDnKrkAhnPO8",
+      "file": "figure-region.csv",
+      "sha256": "fc0c328eb1e58860d56387934e31ea37c1fa26aaf096b79ad0656ee15d9458aa",
+      "bytes": 87155,
+      "rows": 610,
+      "schema": [
+        "Quarter",
+        "Region",
+        "Region Code",
+        "Measure",
+        "Value",
+        "Value Unit",
+        "Value Label",
+        "Null Reason"
+      ],
+      "category_labels_codes": [
+        [
+          "Auckland",
+          "Auckland Region"
+        ],
+        [
+          "Bay of Plenty",
+          "Bay of Plenty Region"
+        ],
+        [
+          "Canterbury",
+          "Canterbury Region"
+        ],
+        [
+          "Gisborne, Hawke's Bay",
+          "Gisborne, Hawke's Bay"
+        ],
+        [
+          "Northland",
+          "Northland Region"
+        ],
+        [
+          "Otago, Southland",
+          "Otago, Southland"
+        ],
+        [
+          "Taranaki, Manawatū-Whanganui",
+          "Taranaki, Manawatu-Wanganui"
+        ],
+        [
+          "Tasman, Nelson, Marlborough, West Coast",
+          "Tasman, Nelson, Marlborough, West Coast"
+        ],
+        [
+          "Waikato",
+          "Waikato Region"
+        ],
+        [
+          "Wellington",
+          "Wellington Region"
+        ]
+      ],
+      "source_range": "B10:K70",
+      "measure": [
+        "Volume of jobs advertised online in all industries"
+      ],
+      "latest_values_2025Q4": {
+        "Auckland": "93.2",
+        "Bay of Plenty": "247.3",
+        "Canterbury": "166.2",
+        "Gisborne, Hawke's Bay": "122.1",
+        "Tasman, Nelson, Marlborough, West Coast": "220",
+        "Taranaki, Manawatū-Whanganui": "205.2",
+        "Northland": "237.6",
+        "Otago, Southland": "337.9",
+        "Waikato": "191.3",
+        "Wellington": "96"
+      },
+      "periods": 61,
+      "earliest_quarter": "2010 Q4",
+      "last_quarter": "2025 Q4",
+      "duplicates": 0,
+      "missing_value_count": 0,
+      "null_reason_count": 0,
+      "base_validation": "10 categories at 100 in 2010 Q4",
+      "minimum": "88.1",
+      "maximum": "564",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "provenance": "Figure.NZ table page names provider Ministry of Business, Innovation, and Employment, source workbook Jobs Online: All vacancies unadjusted December 2025, sheet Data; dataset originally released January 30, 2026. Actual published table download bytes; provider workbook not downloaded."
+    }
+  }
+}

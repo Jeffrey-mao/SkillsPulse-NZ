@@ -1,0 +1,38 @@
+{
+  "dataset": "MBIE Jobs Online quarterly report, September 2026 (report snapshot extract)",
+  "reference_period": "September 2026 quarter; annual change from September 2025 quarter",
+  "publication_date": "November 2026 (report's printed publication date; day not asserted)",
+  "report_publication_reference": "2253-5721",
+  "official_report_url": "https://www.mbie.govt.nz/dmsdocument/32739-jobs-online-quarterly-report-september-2026-pdf",
+  "official_release_url": "https://www.mbie.govt.nz/business-and-employment/employment-and-skills/labour-market-reports-data-and-analysis/jobs-online",
+  "official_methodology_url": "https://www.mbie.govt.nz/assets/jobs-online-information-about-our-new-data-processing-pipeline.pdf",
+  "copyright_policy_url": "https://www.mbie.govt.nz/copyright",
+  "copyright": "Crown copyright 2026; report page 2 permits accurate non-misleading reproduction with source and copyright acknowledged, except third-party copyrighted material. Website general policy CC BY 4.0 unless otherwise specified. No logos, images, raw job ads, third-party content, or user data copied.",
+  "extract_method": "Manually transcribed exact published annual percentage labels from indexed text view of official MBIE report. National total and 10 regional observations directly cross-checked between Table 1, figure 2 and narrative; national industry/occupation values from Figure 3/4 indexed chart label extraction, with available named narrative/Table 1 values cross-checked. PDF screenshots not available (official host inaccessible); no new source fetch attempted after denied access.",
+  "methodology": "AVI measures changes in advertised online vacancies, not unique vacancies or headcount. Quarterly indices use December 2010 base; quarterly series unadjusted. This extract is annual percentage change, not index levels. Small counts may yield volatile growth. Current methodology deduplicates within/between providers each month, not across consecutive months. Industry categories do not map to official ANZSIC; national occupations are broad published groupings, not detailed ANZSCO roles. History can be revised; MBIE advises full-series redownload.",
+  "coverage": "Only national overall, regional totals, and separate national industry and occupation values; no regional-industry, regional-occupation, skill-level or detailed role datasets; no other period, no historical trend, no extrapolation.",
+  "raw_csv_status": "Blocked: MBIE cloud HTTP fetch produced Incapsula denial HTML, and cloud browser required Imperva/hCaptcha. CSV not obtained, not represented by this extract. Candidate consolidated CSV URL identified in open-source reference, unverified in this session: https://www.mbie.govt.nz/assets/Data-Files/Business-employment/Employment-skills/Labour-market-reports/Jobs-online-quarterly/jobs-online-all-unadjusted-quarterly-data-consolidated-september-2026.csv . Detailed occupational URL not independently established.",
+  "rows": 28,
+  "schema": [
+    "period",
+    "dimension",
+    "category",
+    "value",
+    "unit",
+    "measure",
+    "adjustment",
+    "coverage",
+    "source_url",
+    "source_locator"
+  ],
+  "source_locator_by_dimension": {
+    "national": "Table 1, printed page 6 (national and regional values); page 3 overview and page 4 total narrative",
+    "region": "Table 1, printed page 6; Figure 2, printed page 5",
+    "industry": "Figure 3, printed page 7; national industry narrative",
+    "occupation": "Figure 4, printed page 8; national occupation narrative"
+  },
+  "sha256": "c5d5e39f470f9afce22cd9836259c03f8e4c5a395db6111668248a2e6dd43cb6",
+  "bytes": 7500,
+  "extracted_at_utc": "2026-12-31T12:23:52.570202+00:00",
+  "attribution": "Source: Ministry of Business, Innovation and Employment (MBIE), Jobs Online quarterly report – September 2026, Crown copyright 2026; values transcribed and reformatted as a CSV report snapshot. No MBIE endorsement implied."
+}
