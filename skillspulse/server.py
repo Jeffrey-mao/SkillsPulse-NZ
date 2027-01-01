@@ -21,6 +21,7 @@ from .decision_brief import trend_window_csv,trend_window_html
 from .preferences import PreferencesStore
 from .occupation_service import OccupationService,OccupationUnavailable,OccupationConflict
 from .occupation_context import context as occupation_context,export as context_export
+from .startup import MAIN_ASSETS,require_assets
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class LocalServer(ThreadingHTTPServer):
 def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None,legacy_workspace_path=None,freshness_path=None,freshness_clock=None,freshness_reader=None,watch_path=None,preferences_path=None):
     db_path=Path(db_path).resolve()
     if not db_path.is_file():raise FileNotFoundError('Database missing; run python -m skillspulse.import_data')
+    require_assets(STATIC,MAIN_ASSETS)
     if host not in {'127.0.0.1','localhost'}:raise ValueError('Server is IPv4 loopback only')
     if not 1<=workers<=64:raise ValueError('invalid request limit')
     if control is not None and (not re.fullmatch(r'[a-f0-9]{32}',control.instance) or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',control.token)):raise ValueError('invalid desktop control identity')
@@ -105,7 +107,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     occupation=OccupationService(db_path)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.22'
+        server_version='SkillsPulse/0.23'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -144,7 +146,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.22','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.23','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -160,7 +162,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.22','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.23','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
                 if path=='/api/preferences':
                     if params:raise ValueError('unexpected preferences parameters')
@@ -194,7 +196,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     quality=memo_public('quality',lambda:audit(db_path))
                     if path=='/api/freshness':return self.data(freshness.view(quality))
-                    result=diagnostics_export('0.22',quality,freshness,self.server.diagnostics())
+                    result=diagnostics_export('0.23',quality,freshness,self.server.diagnostics())
                     return self.send_content(200,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2).encode(),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-safe-diagnostics.json"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
@@ -266,7 +268,11 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                         writer.writerow([release['title'],s['id'],s['label'],o['period'],o['value'] if o['value'] is not None else '',s['unit'],s['adjustment'],o['status'],o['raw'],release['source_url'],release['download_url'],release['sha256'],release['licence_url'],release['attribution']])
                     return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-series.csv"'})
                 if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js','/preferences.js','/recovery.js','/analyst.js','/guided.js','/navigation.js','/coverage.js','/occupation.js','/occupation-context.js'} and not params:
-                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','analyst.js':'application/javascript; charset=utf-8','guided.js':'application/javascript; charset=utf-8','navigation.js':'application/javascript; charset=utf-8','coverage.js':'application/javascript; charset=utf-8','occupation.js':'application/javascript; charset=utf-8','occupation-context.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
+                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','analyst.js':'application/javascript; charset=utf-8','guided.js':'application/javascript; charset=utf-8','navigation.js':'application/javascript; charset=utf-8','coverage.js':'application/javascript; charset=utf-8','occupation.js':'application/javascript; charset=utf-8','occupation-context.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name]
+                    try:body=(STATIC/name).read_bytes()
+                    except OSError:return self.data({'error':'application asset unavailable; restore complete verified package'},503)
+                    if not body:return self.data({'error':'application asset unavailable; restore complete verified package'},503)
+                    return self.send_content(200,body,mime)
                 return self.data({'error':'not found'},404)
             except OccupationConflict:return self.data({'error':'displayed occupation evidence changed; review again'},409)
             except OccupationUnavailable:return self.data({'error':'occupation reference data unavailable or changed; use verified release'},503)

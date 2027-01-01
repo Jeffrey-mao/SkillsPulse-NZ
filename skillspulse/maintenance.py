@@ -11,6 +11,7 @@ from .review import prepare_review,write_review,read_review,activate_reviewed,ro
 from .insights import strict_json
 from .server import LocalServer
 from .desktop import write_state,notify
+from .startup import StartupFailure,MAINTENANCE_ASSETS,require_assets
 
 ID=re.compile(r'[a-f0-9]{24}\Z')
 DIGEST=re.compile(r'[a-f0-9]{64}\Z')
@@ -106,8 +107,9 @@ class Maintenance:
 
 def make_server(maintenance,token):
  if not isinstance(token,str) or not DIGEST.fullmatch(token):raise ValueError('invalid console token')
+ require_assets(STATIC,MAINTENANCE_ASSETS)
  class Handler(BaseHTTPRequestHandler):
-  server_version='SkillsPulseMaintenance/0.22'
+  server_version='SkillsPulseMaintenance/0.23'
   def log_message(self,*args):pass
   def response(self,code,body,mime='application/json; charset=utf-8',download=False):
    if not isinstance(body,bytes):body=json.dumps(body,ensure_ascii=False,allow_nan=False).encode()
@@ -165,14 +167,21 @@ def main(argv=None):
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');parser.add_argument('--raw',type=Path,default=ROOT/'data/raw');parser.add_argument('--no-browser',action='store_true');a=parser.parse_args(argv)
  server=None;record=None
  try:
-  maintenance=Maintenance(a.db,a.raw);token=secrets.token_hex(32);server=make_server(maintenance,token)
+  require_assets(STATIC,MAINTENANCE_ASSETS);maintenance=Maintenance(a.db,a.raw);token=secrets.token_hex(32);server=make_server(maintenance,token)
   directory=state_base()/('maintenance-session-'+fingerprint(maintenance.db));url=f'http://127.0.0.1:{server.server_port}'
   if directory.is_symlink():raise ValueError('local maintenance state directory is unsafe')
-  write_state(directory,{'url':url,'token':token,'version':'0.22'});record=directory/'state.json'
-  if not a.no_browser:webbrowser.open(url+'#'+token)
+  write_state(directory,{'url':url,'token':token,'version':'0.23'});record=directory/'state.json'
+  if not a.no_browser:
+   try:opened=webbrowser.open(url+'#'+token)
+   except Exception:opened=False
+   if not opened:raise StartupFailure('browser_unavailable')
   server.serve_forever()
  except KeyboardInterrupt:pass
- except (OSError,ValueError,RuntimeError) as error:
+ except StartupFailure as error:
+  if server is not None:server.server_close();server=None
+  if record is not None:record.unlink(missing_ok=True);record=None
+  notify('SkillsPulse NZ ['+error.code+'] '+str(error),silent=a.no_browser,error=True);return 1
+ except (OSError,ValueError,RuntimeError,sqlite3.Error) as error:
   notify('无法打开本机维护控制台，请先关闭已打开的维护窗口并检查文件。 / Could not open maintenance. Close any existing maintenance console and verify local files.',silent=a.no_browser,error=True)
   return 1
  finally:

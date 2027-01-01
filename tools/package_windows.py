@@ -1,6 +1,6 @@
 """Create an auditable offline Windows x64 portable staging folder, without compiling on Linux."""
 from __future__ import annotations
-import argparse,hashlib,json,shutil,stat,zipfile,sys
+import argparse,hashlib,json,re,shutil,stat,zipfile,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 RUNTIME_URL='https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip'
@@ -77,6 +77,14 @@ def package(runtime,output):
    for e in infos:(runtime_dir/e.filename).write_bytes(z.read(e))
   # Isolated Python embedded paths; explicitly include only packaged app and no user site/pip.
   (runtime_dir/'python314._pth').write_bytes(b'python314.zip\r\n.\r\n..\\app\r\n# import site deliberately disabled\r\n')
+  # Keep native runtime preflight exactly aligned with the actual verified embedded ZIP and customized path file.
+  launcher_source=(ROOT/'tools/windows/Launcher.cs').read_text(encoding='utf-8')
+  pairs=re.findall(r'\{"([^"]+)","([a-f0-9]{64})"\}',launcher_source)
+  runtime_expected={p.name:sha(p) for p in runtime_dir.iterdir() if p.is_file()}
+  if len(pairs)!=len(runtime_expected) or dict(pairs)!=runtime_expected:raise ValueError('native runtime preflight does not match packaged verified files')
+  code_section=launcher_source.split('string[] AppChecks = new string[] {',1)[1].split('};',1)[0]
+  code_files=re.findall(r'"([^"]+\.py)"',code_section)
+  if sorted(code_files)!=sorted(p.name for p in (ROOT/'skillspulse').glob('*.py')):raise ValueError('native app preflight does not match actual application modules')
   app=output/'app';app.mkdir()
   for directory in ('skillspulse','static','docs'):
    shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*','workspace-v1.json','workspaces-v2.json','workspace-v1.lock','workspaces-v2.lock','.skillspulse-workspace*.tmp','preferences-v1.json','preferences-v1.lock','.skillspulse-preferences-*.tmp','.skillspulse-recovery-*','watch-v1.json','.skillspulse-watch-*.tmp','watch-v1.lock','source-check-v1.json','.skillspulse-source-check-*.tmp'))
@@ -85,9 +93,9 @@ def package(runtime,output):
   for file in ('README.md','GLOSSARY.md'):shutil.copy2(ROOT/file,app/file)
   shutil.copytree(ROOT/'tools/windows',output/'launcher')
   (output/'models'/'llama').mkdir(parents=True)
-  (output/'README-FIRST.txt').write_text('SkillsPulse NZ Windows x64 portable staging folder\nBuild native launchers first with launcher/Build-Launchers.ps1 on Windows. Then double-click SkillsPulse.exe. Use Stop SkillsPulse.exe to stop the authenticated local service. No system Python, administrator, npm or paid API is needed. Use SkillsPulse Maintenance.exe for explicit reviewed local data operations after stopping the main app. Optional AI requires separate verified downloads; see app/docs/WINDOWS-PORTABLE.md and app/docs/LOCAL-AI.md.\n请完整解压目录。此为 Windows 编译待验收包，编译完成后双击 SkillsPulse.exe；关闭服务请使用 Stop SkillsPulse.exe。AI 可选，不自动下载或收费。\n',encoding='utf-8-sig')
+  (output/'README-FIRST.txt').write_text('SkillsPulse NZ | Windows x64 portable\n\n1. Extract the entire folder into a new local directory. Keep your previous version and personal state.\n2. If SkillsPulse.exe is present, double-click it. The verified bundled Python runtime starts a localhost-only service and opens your browser. No system Python, Node.js or paid API needed.\n3. Close the service with Stop SkillsPulse.exe, not just the browser. Optional AI requires separate verified files; the standard app works without them.\n4. If launch fails, preserve your existing files. Check the short repair code or see app/docs/WINDOWS-PORTABLE.md. Never share state.json or tokens.\n5. If the folder is uncompiled staging, use launcher/Build-Launchers.ps1 following the Windows developer build guide; do not distribute a single EXE.\n\n请完整解压到新目录，保留旧版及个人数据。如已有 SkillsPulse.exe，双击即可；关闭服务请使用 Stop SkillsPulse.exe。AI 可选且不自动下载。不需要系统 Python、Node.js 或付费接口。启动失败时查看错误码和安装指南，不要删除原数据。若是未编译候选包，请先按开发者指南编译。\n',encoding='utf-8-sig')
   manifest={p.relative_to(output).as_posix():{'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted(output.rglob('*')) if p.is_file()}
-  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase22','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
+  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase23','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
   return {'files':len(manifest),'bytes':sum(v['bytes'] for v in manifest.values()),'output':str(output)}
  except Exception:
   # Output was newly created for this operation; no pre-existing user directory is deleted.

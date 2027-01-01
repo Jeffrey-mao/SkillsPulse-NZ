@@ -1,6 +1,6 @@
 """Portable single-user desktop entry: start/open/status/stop via OS lease + authenticated loopback."""
 from __future__ import annotations
-import argparse, datetime, errno, json, os, re, secrets, sys, tempfile, threading, time, urllib.request, webbrowser
+import argparse, datetime, errno, json, os, re, secrets, sqlite3, sys, tempfile, threading, time, urllib.request, webbrowser
 from pathlib import Path
 from contextlib import ExitStack
 from .import_data import ROOT
@@ -9,8 +9,9 @@ from .leases import FileLease, LeaseBusy, state_base, fingerprint
 from .insights import NoRedirect,strict_json
 from .quality import audit
 from .local_ai import model_session
+from .startup import StartupFailure, MESSAGES, MAIN_ASSETS, require_assets
 
-VERSION='0.22'
+VERSION='0.23'
 
 def port_retryable(error,preferred_port,platform=None):
     if preferred_port==0:return False
@@ -22,7 +23,7 @@ def port_retryable(error,preferred_port,platform=None):
 
 def log_event(directory,event,**fields):
     # Bounded private per-user lifecycle diagnostics. Never record URLs, paths, token, query, args or exception text.
-    allowed={'state','preferred_port','actual_port','model','error_type','errno','winerror'}
+    allowed={'state','preferred_port','actual_port','model','error_type','errno','winerror','failure_code'}
     record={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),'version':VERSION,'event':event}|{k:v for k,v in fields.items() if k in allowed and type(v) in (str,int,bool) and (not isinstance(v,str) or re.fullmatch(r'[A-Za-z0-9_-]{1,64}',v))}
     try:
         directory.mkdir(parents=True,exist_ok=True,mode=0o700);path=directory/'desktop.log';old=directory/'desktop.log.1'
@@ -39,7 +40,7 @@ def instance_dir(root,db):return state_base()/('desktop-'+fingerprint(root)+'-'+
 def read_state(directory):
     p=directory/'state.json'
     try:
-        data=p.read_bytes()
+        with p.open('rb') as f:data=f.read(4097)
         if len(data)>4096:return None
         s=strict_json(data)
         if set(s)!={'instance','token','port','version'} or type(s['port']) is not int or not 1<=s['port']<=65535 or not re.fullmatch(r'[a-f0-9]{32}',s['instance']) or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',s['token']) or s['version']!=VERSION:return None
@@ -68,7 +69,8 @@ def control_request(state,operation,timeout=2):
     if operation=='shutdown' and data.get('stopping') is not True:raise ValueError('unconfirmed stop')
     return data
 
-class DesktopHandshakeError(RuntimeError):pass
+class DesktopHandshakeError(StartupFailure):
+    def __init__(self,message=''):super().__init__('listener_unverified')
 
 def close_authenticated(server,thread):
     # Stop only the server object created in this process, never by port or PID.
@@ -118,22 +120,28 @@ def status(directory):
 
 def notify(message,*,silent=False,error=False):
     # pythonw.exe has no console; a native dialogue is only shown for a relevant result/error.
-    if sys.stdout is not None:print(message,flush=True)
+    if sys.stdout is not None:
+        try:print(message,flush=True)
+        except UnicodeEncodeError:
+            encoding=getattr(sys.stdout,'encoding',None) or 'ascii'
+            print(message.encode(encoding,'backslashreplace').decode(encoding),flush=True)
     elif os.name=='nt' and not silent:
         import ctypes
         ctypes.windll.user32.MessageBoxW(None,message,'SkillsPulse NZ',0x10 if error else 0x40)
 
-def open_browser(url,silent):
+def open_browser(url,silent,wait=False):
     if silent:return
     def go():
         try:
             if webbrowser.open(url,new=1):return
         except Exception:pass
         notify('SkillsPulse 已启动。请在浏览器打开 / Open: '+url)
-    threading.Thread(target=go,daemon=True).start()
+    if wait:go()
+    else:threading.Thread(target=go,daemon=True).start()
 
 def start(directory,db,port=8765,no_browser=False,ai=False,runtime=None,weights=None):
     log_event(directory,'start_requested',preferred_port=port,model=ai)
+    require_assets(ROOT/'static',MAIN_ASSETS)
     lock=FileLease(directory/'instance.lock')
     try:lock.acquire()
     except LeaseBusy:
@@ -142,14 +150,16 @@ def start(directory,db,port=8765,no_browser=False,ai=False,runtime=None,weights=
             data=probe(directory)
             if data:
                 if ai and not data['model']:notify('SkillsPulse 已在基础模式运行。使用 Stop 后再启动 AI。 / Stop the existing rules-only instance before starting AI.',silent=no_browser)
-                log_event(directory,'existing_instance_reused',model=data['model']);open_browser(data['url'],no_browser);return 0
+                log_event(directory,'existing_instance_reused',model=data['model']);open_browser(data['url'],no_browser,wait=True);return 0
             time.sleep(.3)
-        raise RuntimeError('SkillsPulse is starting or not responding. Do not terminate unrelated processes; retry Status/Stop.')
+        raise StartupFailure('instance_busy')
     try:
         p=directory/'state.json'
         if p.exists():p.unlink() # stale path only after winning the exclusive instance lease
-        result=audit(db)
-        if not result['ok']:raise RuntimeError('Local database integrity failed. Keep the original; run the reviewed repair workflow.')
+        if not Path(db).is_file():raise StartupFailure('data_missing')
+        try:result=audit(db)
+        except (sqlite3.Error,OSError,ValueError,TypeError) as error:raise StartupFailure('data_invalid') from error
+        if not result['ok'] or not all(result[k]>0 for k in ('active_releases','series','observations')):raise StartupFailure('data_invalid')
         with ExitStack() as stack:
             model=None
             if ai:
@@ -160,11 +170,18 @@ def start(directory,db,port=8765,no_browser=False,ai=False,runtime=None,weights=
                     log_event(directory,'model_fallback',**error_fields(e));notify('本地 AI 未就绪，已回退到可用的统计分析模式。 / Local AI unavailable; continuing in rules-only mode. See LOCAL-AI.md.',silent=no_browser)
             try:server,serving,state=launch_authenticated(db,port,model)
             except (OSError,DesktopHandshakeError) as e:
-                if not port or isinstance(e,OSError) and not port_retryable(e,port):raise
+                if not port or isinstance(e,OSError) and not port_retryable(e,port):
+                    if isinstance(e,DesktopHandshakeError):raise
+                    raise StartupFailure('listener_unavailable') from e
                 # A failed candidate is already closed. A new loopback socket gets a fresh instance and secret.
-                log_event(directory,'port_fallback',preferred_port=port,**error_fields(e));server,serving,state=launch_authenticated(db,0,model)
+                log_event(directory,'port_fallback',preferred_port=port,**error_fields(e))
+                try:server,serving,state=launch_authenticated(db,0,model)
+                except DesktopHandshakeError:raise
+                except OSError as secondary:raise StartupFailure('listener_unavailable') from secondary
             try:
-                actual_port=state['port'];write_state(directory,state)
+                actual_port=state['port']
+                try:write_state(directory,state)
+                except OSError as error:raise StartupFailure('state_unavailable') from error
                 log_event(directory,'ready',actual_port=actual_port,model=model is not None)
                 url=f'http://127.0.0.1:{actual_port}';notify('SkillsPulse NZ: '+url,silent=True);open_browser(url,no_browser)
                 try:serving.join()
@@ -179,7 +196,7 @@ def stop(directory):
     log_event(directory,'stop_requested');s=read_state(directory)
     if s is None or probe(directory) is None:
         if status(directory).get('state')=='stopped':return {'stopped':True,'already_stopped':True}
-        raise RuntimeError('No authenticated running instance could be verified. No process was killed.')
+        raise StartupFailure('stop_unverified')
     control_request(s,'shutdown')
     for _ in range(100):
         if status(directory).get('state')=='stopped':log_event(directory,'stop_confirmed');return {'stopped':True,'already_stopped':False}
@@ -189,14 +206,18 @@ def stop(directory):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['start','stop','status']);p.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');p.add_argument('--port',type=int,default=8765);p.add_argument('--no-browser',action='store_true');p.add_argument('--ai',action='store_true');p.add_argument('--runtime',type=Path);p.add_argument('--weights',type=Path);args=p.parse_args(argv)
     if not 0<=args.port<=65535:p.error('invalid port')
-    directory=instance_dir(ROOT,args.db)
+    directory=None
     try:
+        try:directory=instance_dir(ROOT,args.db)
+        except (OSError,ValueError,RuntimeError) as error:raise StartupFailure('state_unavailable') from error
         if args.action=='start':return start(directory,args.db,args.port,args.no_browser,args.ai,args.runtime,args.weights)
         result=stop(directory) if args.action=='stop' else status(directory)
         if sys.stdout is not None:notify(json.dumps(result,ensure_ascii=False),silent=args.no_browser)
         elif args.action=='stop':notify('SkillsPulse 已安全停止。 / SkillsPulse stopped.' if result.get('stopped') else '正在停止，请稍后查询状态。 / Stop requested; check status shortly.',silent=args.no_browser)
         else:notify(('SkillsPulse 正在运行 / Running: '+result['url']) if result.get('running') else 'SkillsPulse 未运行或仍在启动。 / Not running or starting.',silent=args.no_browser)
         return 0 if args.action=='status' or result.get('stopped') else 1
-    except (OSError,ValueError,RuntimeError,LeaseBusy) as e:
-        log_event(directory,'operation_failed',**error_fields(e));notify('SkillsPulse NZ 无法完成操作 / Operation failed: '+str(e),silent=args.no_browser,error=True);return 1
+    except (OSError,ValueError,RuntimeError,sqlite3.Error) as e:
+        code=e.code if isinstance(e,StartupFailure) else 'state_unavailable' if isinstance(e,PermissionError) else 'data_invalid' if isinstance(e,sqlite3.Error) else 'operation_failed'
+        if directory is not None:log_event(directory,'operation_failed',failure_code=code,**error_fields(e.__cause__ if isinstance(e,StartupFailure) and e.__cause__ else e))
+        notify('SkillsPulse NZ ['+code+'] '+MESSAGES[code],silent=args.no_browser,error=True);return 1
 if __name__=='__main__':raise SystemExit(main())

@@ -1,4 +1,33 @@
-# Windows x64 portable build and real validation guide
+# Windows x64 portable setup, recovery and validation
+
+## Start here — user instructions
+
+**No separate Python or Node.js installation, administrator service, model account or paid API is required for the standard complete Windows x64 portable folder.** A desktop shortcut or individual EXE does not contain the application. If you have only a source staging archive and no compiled EXEs, use the separate developer build section below.
+
+1. Keep the previous version and personal state. Extract the complete verified portable package into a new local folder (paths with spaces or Chinese text are supported). Do not run directly inside the ZIP.
+2. Double-click **SkillsPulse.exe**. It verifies the 37 pinned bundled Python runtime files and checks application files before starting a verified local loopback process. It opens the default browser; an occupied preferred port is replaced safely by a different local port. The browser may open a new tab or window; this is not a public website.
+3. Use **Stop SkillsPulse.exe** before upgrading, moving the folder or switching to the optional AI build. Closing only the browser does not stop the local process. Distinct installed copies can use separate ports, but their default user preferences/workspace and watches share the same user state directory: avoid using old and new copies concurrently for editing. Conflicting revisions are refused instead of silently overwriting local work.
+4. **SkillsPulse AI.exe** is optional. Standard analytics works without any model. Follow [model setup](LOCAL-AI.md) only if desired, verify both publisher downloads before extraction, and stop the standard instance first. No automatic download or payment. Missing, corrupt or unavailable optional model files fall back to rules-only mode.
+5. **SkillsPulse Maintenance.exe** is for explicit reviewed data changes. Stop the main service first. It requires a writable target data directory; ordinary read-only statistical analysis can use a read-only installation folder with a writable user state directory. If the default browser cannot open, maintenance safely closes rather than leaving an invisible session. Never share its authentication fragment or local state file.
+
+Local state is outside the application version folders under `%LOCALAPPDATA%\SkillsPulseNZ` (or an explicit `SKILLSPULSE_STATE_DIR`). Keep it private. Preserve previous installed folders, saved workspaces and verified backups; do not delete any of them to fix a launch error.
+
+### What to do if it does not open
+
+| Short repair code | Safe action |
+|---|---|
+| `runtime_incomplete`, `runtime_unreadable`, `runtime_invalid` | Preserve the old installation; extract the complete verified package to a new folder. Verify the original archive. It is unsafe to attempt launching an incomplete/corrupt runtime. |
+| `app_incomplete`, `ui_incomplete` | Application modules or required browser assets are missing or unreadable; extract the complete verified package. |
+| `data_missing`, `data_invalid` | Main database absent/corrupt/empty/unverified; do not delete, overwrite or repair the only copy. Use a complete verified package or a separately reviewed backup. |
+| `state_unavailable` | Check the existing local user state directory is writable. Preserve an existing file or folder; the app will not silently create a different profile. |
+| `instance_busy`, `listener_unverified`, `listener_unavailable`, `stop_unverified` | Retry status or authenticated Stop; never terminate an unrelated process by port or PID. |
+| `browser_unavailable` | Maintenance browser could not open; its own service was closed without a data change. Retry with a working default browser. |
+
+The main application's bounded local `desktop.log` includes a short failure code, event, UTC, numeric OS error codes and lifecycle result only. No paths, raw questions, credentials or tokens are written. If the state directory cannot be written, the repair message is shown but a log cannot be recorded there. Never share `state.json`, which contains the local control secret. A runtime verification failure occurs before Python launches; normal GUI use shows a repair dialog, and `--no-browser` automation returns failure without a modal. Source archive authenticity and Windows unsigned-binary/SmartScreen handling remain separate operator concerns; bundled member hashes detect incomplete or corrupt runtime files, not a guarantee against replacement of the entire unsigned package.
+
+For an operator checking the exact instance from the extracted folder, in PowerShell set the current directory to `app` and invoke `..\runtime\python.exe -B -m skillspulse.desktop status --no-browser`. This outputs authenticated process status; the actual chart and health endpoint separately confirm usable data/asset responses. A native start launcher is asynchronous; an early process failure can be propagated, but its initial exit code is not proof of eventual readiness. Silent native Stop/status wait for their own finite child operation. If the primary DB or UI asset is lost after start, intact runtime/application modules still permit authenticated Stop. Do not stop any other installation. If the runtime itself is missing or corrupt, preserve files and seek controlled recovery with the same verified runtime; do not use force-kill as a workaround.
+
+## Developer build (source staging only)
 
 The Windows portable route is independent from installed Python, npm, Node.js or cloud-model accounts. It uses the publisher's [Python 3.14.11 Windows embeddable package](https://www.python.org/downloads/release/python-31411/), 12,663,205 bytes, [exact ZIP](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip) SHA-256 `52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964`. Original PSF license retained in runtime/LICENSE.txt. The public project source includes the launchers' C# source and original geometric icon. No model binaries included; optional AI retains the prior Qwen model's explicit size, licence and checksums in LOCAL-AI.md.
 
@@ -10,12 +39,6 @@ python tools/package_windows.py --runtime-zip /path/python-3.14.11-embed-amd64.z
 
 Inside the fresh folder, Windows developer compiles the 4 narrow native x64 GUI launcher EXEs with the existing Windows .NET Framework `csc.exe` and included `launcher/Build-Launchers.ps1`. No third-party compiler installer, admin elevation, startup registration, firewall rule, unsigned binary signing bypass or arbitrary script policy change is required. If script policy disallows PS1, perform the explicit compiler command in that existing shell, no policy change. Build outputs are unsigned: do not claim SmartScreen will never warn. Independently verify hashes and inspect source. Release packaging must include the entire folder, not just a launcher.
 
-## User workflow after actual Windows approval
-
-1. Extract the complete portable folder into a writable directory. Double-click **SkillsPulse.exe**. It starts a single loopback-only instance with the included pythonw.exe, opens the default browser, and reuses only an authenticated matching running instance. Port 8765 is preferred; if occupied by another process, an unused port is chosen without interfering with that process. The corrected Windows 0.5 listener requires exclusive socket ownership before bind and publishes ready only after two matching live authenticated self-pings. See [listener correction](PHASE5-LISTENER-CORRECTION.md).
-2. Closing the browser does not stop the local service; double-click **Stop SkillsPulse.exe** to request authenticated clean shutdown. No forced PID kills or other app closures.
-3. **SkillsPulse AI.exe** is optional. If you want it, obtain the exact free and licensed Qwen GGUF and llama.cpp Windows CPU runtime per LOCAL-AI.md. Put the model at `models\qwen2.5-0.5b-instruct-q4_k_m.gguf` and extracted llama-server.exe plus accompanying DLLs under `models\llama\`. Stop the standard instance before opening AI. If missing/unavailable, the app warns and falls back to rules. No automatic large download; no paid API. CPU model ~469 MiB, runtime ZIP ~27.8 MB. Model performance and memory on a real Windows device require separate validation.
-4. Local per-user instance descriptor and OS locks are not learning data; they are stored under `%LOCALAPPDATA%\SkillsPulseNZ` (or an explicitly configured `SKILLSPULSE_STATE_DIR`). Only the matching instance is verified; the random loopback control secret is not exposed through the browser or report. Bounded rolling `desktop.log` lifecycle diagnostics include UTC event, status, selected port and numeric OS error code only, not raw question, credentials or personal paths. State file can be stale after interruption; new OS lease owner safely replaces it. No personal data or raw user questions are persisted.
 
 ## Windows acceptance checklist
 

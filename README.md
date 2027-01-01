@@ -19,9 +19,9 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.22
+### Latest release — 0.23
 
-Improves bilingual source discovery: employment and unemployment, HLFS and QES, employee and workplace geography, historical index and current annual-change snapshot remain distinct. Search by a catalogue quarter, use actual scope names and review exact statistical definitions; explicitly suggested typo recovery never replaces the current chart. [First-use workflow guide](docs/USER-WORKFLOW.md).
+Improves portable startup and recovery: verifies the bundled embedded Python runtime before launch, detects missing or unreadable UI/data files, refuses empty or corrupt main databases, preserves explicit safe Stop, and provides bounded, privacy-safe diagnostic codes. Rules-only use still needs no local model or paid API. [Portable setup and repair guide](docs/WINDOWS-PORTABLE.md).
 
 ## Get started
 
@@ -76,7 +76,7 @@ Private preferences, decision workspaces, watches, local backups and optional mo
 - [Indicator discovery](docs/PHASE10-INDICATOR-DISCOVERY.md)
 - [Combined backup & recovery](docs/PHASE10-COMBINED-RECOVERY.md)
 - [Local threshold watch workflow](docs/PHASE9-WATCH.md)
-- [Latest verification and technical limitations](docs/PHASE22-VERIFICATION.md)
+- [Latest verification and technical limitations](docs/PHASE23-VERIFICATION.md)
 
 Historical engineering records and version tags are preserved in Git. The application is tested in isolated local profiles; enterprise customer identity, infrastructure and production deployment require separate controlled validation.
 
