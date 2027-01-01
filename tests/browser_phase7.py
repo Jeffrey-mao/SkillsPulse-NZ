@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as d:
  def stop():
   r=subprocess.run(cmd('stop'),env=env,cwd=ROOT,capture_output=True,text=True,timeout=30);assert r.returncode==0,r.stderr;assert proc.wait(timeout=12)==0
  def page_open(context):
-  page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(BASE) and not r.url.startswith('blob:'+BASE) else None);page.goto(BASE);return page
+  page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(BASE) and not r.url.startswith('blob:'+BASE) else None);page.goto(BASE+'#all');return page
  try:
   # Regression is intentionally an actual no-due calendar exercise. Do not automatically hit publisher pages when rerun after dates arrive.
   assert dt.datetime.now(dt.timezone.utc).date()<dt.date(2027,1,29),'no-due browser regression must be run before planned release date; due path uses synthetic API fixtures'

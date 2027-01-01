@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as folder:
             page=browser.new_page(viewport={'width':1360,'height':920},accept_downloads=True)
             page.on('pageerror',lambda exc:errors.append(str(exc)))
             page.on('request',lambda req:outside.append(req.url) if not req.url.startswith(origin) else None)
-            page.goto(origin)
+            page.goto(origin+'#all')
             expect(page.locator('#latest')).to_have_text('2,270,691')
             page.locator('#search-browse').focus();page.keyboard.press('Enter')
             expect(page.locator('#search-results-status')).to_contain_text('576 published indicators found')

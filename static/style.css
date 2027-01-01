@@ -75,3 +75,30 @@ section[aria-labelledby]{scroll-margin-top:76px}.watch-baseline-actions .button{
 .explore-panel{container-type:inline-size}.discovery-results{max-height:410px;overflow:auto;scrollbar-gutter:stable;padding-right:4px}
 @container (max-width:720px){.explore-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.explore-search-controls input,.explore-search-controls select{grid-column:1/-1}.discovery-facet-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.discovery-facet-grid .discovery-release-facet{grid-column:1/-1}.explore-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.explore-filters label:nth-child(4){grid-column:1/-1}.discovery-result{align-items:stretch;flex-direction:column}.discovery-result button{width:100%}}
 @container (max-width:400px){.discovery-facet-grid{grid-template-columns:minmax(0,1fr)}.discovery-facet-grid .discovery-release-facet{grid-column:1}.explore-filters{grid-template-columns:minmax(0,1fr)}}
+
+.local-scope-filter{min-width:0;grid-column:1/-1}.local-scope-filter>label{font-weight:650}.scope-filter-controls{display:flex;gap:8px;align-items:stretch;margin-top:5px}.scope-filter-controls input{min-width:0;width:100%;flex:1;min-height:40px}.scope-filter-controls button{flex:none}.local-scope-filter .hint{font-size:12px;margin:6px 0 0;color:#435e6d}
+
+
+/* Phase12 task-first navigation: one focused view without destroying state. */
+main > [data-view][hidden],.hero[hidden],.nav-context[hidden],[data-guide-route][hidden]{display:none!important}
+.section-nav{align-items:center;gap:6px;top:0;padding:9px 0;box-shadow:0 6px 12px -12px #23364355}
+.section-nav a[aria-current=page]{background:#17685f;color:white;border-color:#17685f;font-weight:750;box-shadow:0 1px 3px #153e3d22}
+.section-nav a[href="#all"]{margin-left:auto;background:transparent;border-style:dashed;color:#415d68}.section-nav a[href="#all"][aria-current=page]{background:#17685f;color:#fff;border-style:solid}
+.nav-context{display:flex;align-items:center;gap:12px;margin:0 0 13px;font-size:13px;color:#4c6370}.nav-context a{font-weight:650;text-decoration:none;color:#17685f}.nav-context strong{color:#294650}.nav-context a:hover{text-decoration:underline}
+html[data-active-view]:not([data-active-view=overview]):not([data-active-view=all]) main{padding-top:12px}
+.overview-tasks{padding:20px}.nav-task-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.nav-task{padding:15px;border:1px solid #cddde1;border-radius:8px;background:#f8fafb;text-decoration:none;display:grid;grid-template-columns:30px minmax(0,1fr) 18px;column-gap:10px;row-gap:4px;align-items:center;color:#284854;min-height:112px}.nav-task-icon{grid-row:span 2;border-radius:6px;background:#e3eeed;color:#17685f;display:grid;place-items:center;font-size:11px;line-height:1;width:28px;height:28px;align-self:start;font-weight:750}.nav-task strong{font-size:15px;color:#204b4e;min-width:0;overflow-wrap:anywhere}.nav-task span:not(.nav-task-icon):not(.nav-task-arrow){grid-column:2/3;font-size:12px;line-height:1.5;color:#4a606d;align-self:start}.nav-task-arrow{grid-column:3;grid-row:1/3;font-size:18px;color:#17685f}.nav-task:hover{background:#edf6f6;border-color:#6eada7}.nav-task:focus-visible{outline-offset:2px}.nav-compare-context{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 12px;background:#f1f7f8;border:1px solid #d5e3e5;border-radius:6px;margin:8px 0 12px}.nav-compare-context p{margin:0;flex:1 1 240px}.nav-compare-context a{font-weight:650;font-size:13px}
+[data-view] h2,[data-view] h3,#question,#workspace-select,[data-item-id]{scroll-margin-top:100px}
+@media(max-width:900px){.nav-task-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.section-nav{flex-wrap:wrap;overflow:visible;gap:5px;padding:7px 0}.section-nav a{padding:8px 10px;font-size:12px;line-height:1.4;flex:1 0 auto;text-align:center}.section-nav a[href="#all"]{margin:0}.nav-task-grid{grid-template-columns:minmax(0,1fr);gap:8px}.nav-task{min-height:80px;padding:11px}.overview-tasks{padding:14px}.nav-context{font-size:12px}[data-view] h2,[data-view] h3,#question,#workspace-select,[data-item-id]{scroll-margin-top:145px}}
+
+/* Phase12 guided analyst: one compact, source-first workflow. */
+.guided-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin:16px 0}
+.guided-controls label,.guided-controls select{min-width:0;width:100%}
+.guided-controls label{display:grid;gap:6px}
+.guided-evidence{padding:14px;background:#f5faf8;border:1px solid #dce7e3;border-radius:10px;overflow-wrap:anywhere}
+.guided-evidence p{margin:5px 0}
+.guided-actions{display:flex;flex-wrap:wrap;gap:10px}
+.guided-actions button{max-width:100%;white-space:normal}
+@media(max-width:620px){.guided-controls{grid-template-columns:minmax(0,1fr)}.guided-controls select{max-width:100%}}
+
+.national-cards .national-definition{font-size:12px;line-height:1.35;color:#365767;margin:8px 0;min-height:2.7em}.national-cards article{display:flex;flex-direction:column}.national-cards .national-evidence{margin-top:auto}

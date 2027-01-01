@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as d:
  def stop():
   r=subprocess.run(cmd('stop'),env=env,cwd=ROOT,capture_output=True,text=True,timeout=30);assert r.returncode==0 and proc.wait(timeout=15)==0
  def page_open(ctx):
-  page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(BASE) and not r.url.startswith('blob:'+BASE) else None);page.goto(BASE);return page
+  page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(BASE) and not r.url.startswith('blob:'+BASE) else None);page.goto(BASE+'#all');return page
  def audit(page,mode):
   path=os.environ.get('SKILLSPULSE_AXE')
   if not path:return

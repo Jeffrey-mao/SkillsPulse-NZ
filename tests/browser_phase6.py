@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as d:
  def track(page):
   page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(BASE) and not r.url.startswith('blob:'+BASE) else None)
  def openpage(context):
-  page=context.new_page();track(page);page.goto(BASE);return page
+  page=context.new_page();track(page);page.goto(BASE+'#all');return page
  def saved(page,n):expect(page.locator('#workspace-count')).to_contain_text(f'{n} / 40')
  def choose(page,board):page.locator('#workspace-select').select_option(value=board)
  def download(page,id,path):

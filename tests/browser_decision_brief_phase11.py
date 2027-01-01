@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as d:
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('SKILLSPULSE_CHROMIUM'),headless=True,args=['--no-sandbox','--disable-background-networking'])
    ctx=browser.new_context(viewport={'width':1280,'height':900},accept_downloads=True)
-   page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(base) and not r.url.startswith('blob:'+base) else None);page.goto(base)
+   page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:outside.append(r.url) if not r.url.startswith(base) and not r.url.startswith('blob:'+base) else None);page.goto(base+'#all')
    page.locator('#question').fill('NZ unemployment rate 2025 Q3');page.locator('#ask-submit').click();expect(page.locator('#ask-value')).to_have_text('5.3%');page.locator('#ask-save').click();expect(page.locator('#workspace-count')).to_contain_text('1 / 40')
    expect(page.locator('#watch-baseline-preview')).to_contain_text('5.3%');page.locator('#watch-threshold').fill('5.5');page.locator('#watch-add').click();expect(page.locator('#watch-list')).to_contain_text('Threshold crossed since baseline')
    page.locator('#recovery-refresh').click();expect(page.locator('#recovery-counts')).to_contain_text('1 watches')

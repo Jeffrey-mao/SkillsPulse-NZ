@@ -1,0 +1,97 @@
+"""Actual Chromium guided regional/industry evidence, isolated user data."""
+import os, tempfile, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+from skillspulse.server import create_server
+ROOT=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as folder:
+    tmp=Path(folder); errors=[]; outside=[]
+    server=create_server(ROOT/'data/skillspulse.sqlite3',port=0,workspace_path=tmp/'boards.json',watch_path=tmp/'watch.json',freshness_path=tmp/'fresh.json',preferences_path=tmp/'prefs.json')
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    origin=f'http://127.0.0.1:{server.server_address[1]}'
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.environ['SKILLSPULSE_CHROMIUM'],headless=True,args=['--no-sandbox','--disable-background-networking'])
+            page=browser.new_page(viewport={'width':1360,'height':920},accept_downloads=True)
+            page.on('pageerror',lambda exc:errors.append(str(exc)))
+            page.on('request',lambda req:outside.append(req.url) if not req.url.startswith(origin) else None)
+            page.goto(origin)
+            expect(page.locator('#latest')).to_have_text('2,270,691')
+            expect(page.locator('#guided-review')).to_be_disabled()
+            page.locator('.overview-tasks a[href="#guided-title"]').focus();page.keyboard.press('Enter')
+            expect(page.locator('#latest')).to_have_text('2,270,691')
+            expect(page.locator('#guided-status')).to_contain_text('Choose a measurement')
+            baseline=page.locator('#series').input_value()
+            def select_text(id, needle):
+                select=page.locator(id)
+                options=[o for o in select.locator('option').all() if needle(o.inner_text())]
+                assert len(options)==1, [o.inner_text() for o in select.locator('option').all()]
+                select.select_option(options[0].get_attribute('value'))
+            select_text('#guided-measure',lambda x:'Filled jobs · Actual' in x and 'employee' in x)
+            select_text('#guided-scope',lambda x:x=='Waikato')
+            select_text('#guided-peer',lambda x:x=='Auckland')
+            page.locator('#guided-review').focus();page.keyboard.press('Enter')
+            expect(page.locator('#guided-result')).to_be_visible()
+            expect(page.locator('#guided-evidence')).to_contain_text('2026-Q3')
+            expect(page.locator('#guided-evidence')).to_contain_text('2/2')
+            expect(page.locator('#guided-evidence')).to_contain_text('Business employment data')
+            expect(page.locator('#guided-evidence')).to_contain_text('Filled jobs (count)')
+            expect(page.locator('#guided-status')).to_contain_text('Exact published evidence reviewed')
+            expect(page.locator('#guided-evidence')).to_contain_text('220,519')
+            expect(page.locator('#guided-evidence')).to_contain_text('767,668')
+            expect(page.locator('#series')).to_have_value(baseline)
+            page.locator('#guided-panel').screenshot(path=str(ROOT/'artifacts/phase12-guided-region.png'))
+            page.locator('#guided-open-compare').click()
+            expect(page.locator('#compare-result')).to_be_visible()
+            expect(page.locator('#compare-period-label')).to_contain_text('2026-Q3')
+            expect(page.locator('#compare-rows')).to_contain_text('Waikato')
+            expect(page.locator('#compare-rows')).to_contain_text('Auckland')
+            expect(page.locator('#compare-selected li')).to_have_count(2)
+            expect(page.locator('#chart-title')).to_contain_text('Waikato')
+            page.locator('.section-nav a[href="#guided-title"]').click()
+            page.locator('#guided-type').select_option('Industry')
+            expect(page.locator('#guided-result')).to_be_hidden()
+            select_text('#guided-measure',lambda x:'Average ordinary-time hourly earnings' in x and 'QES' in x)
+            select_text('#guided-scope',lambda x:x=='Manufacturing')
+            select_text('#guided-peer',lambda x:x=='Construction')
+            page.locator('#guided-review').click()
+            expect(page.locator('#guided-result')).to_be_visible()
+            expect(page.locator('#guided-evidence')).to_contain_text('NZD per hour')
+            expect(page.locator('#guided-evidence')).to_contain_text('2026-Q3')
+            expect(page.locator('#guided-evidence')).to_contain_text('Construction')
+            expect(page.locator('#guided-evidence')).to_contain_text('41.65')
+            page.locator('#guided-open-trend').click()
+            expect(page.locator('#chart-title')).to_contain_text('Manufacturing')
+            expect(page.locator('#metric')).to_have_value('Average ordinary-time hourly earnings')
+            page.locator('.section-nav a[href="#guided-title"]').click()
+            page.locator('#lang').click()
+            expect(page.locator('#guided-title')).to_have_text('引导式分析')
+            expect(page.locator('#guided-evidence')).to_contain_text('来源状态')
+            page.locator('#lang').click()
+            select_text('#guided-measure',lambda x:'Annual advertisement index change' in x)
+            expect(page.locator('#guided-result')).to_be_hidden()
+            select_text('#guided-scope',lambda x:x=='Manufacturing')
+            page.locator('#guided-peer').select_option('')
+            page.locator('#guided-review').click()
+            expect(page.locator('#guided-evidence')).to_contain_text('Single-quarter report only')
+            expect(page.locator('#guided-evidence')).to_contain_text('not index level, vacancy count or historical trend')
+            expect(page.locator('#guided-open-compare')).to_be_disabled()
+            page.set_viewport_size({'width':375,'height':820})
+            page.locator('#guided-panel').screenshot(path=str(ROOT/'artifacts/phase12-guided-mobile.png'))
+            assert page.locator('#guided-panel').evaluate('el=>el.scrollWidth<=el.clientWidth+2')
+            # An actual failed trend response does not mutate active Explore filters.
+            saved=page.locator('#series').input_value()
+            page.route('**/api/trend?*',lambda route:route.abort())
+            page.locator('#guided-review').click()
+            expect(page.locator('#guided-status')).to_contain_text('Evidence could not be verified')
+            expect(page.locator('#guided-result')).to_be_hidden()
+            expect(page.locator('#series')).to_have_value(saved)
+            page.unroute('**/api/trend?*')
+            page.locator('#guided-review').click()
+            expect(page.locator('#guided-result')).to_be_visible()
+            assert not errors,errors
+            assert not outside,outside
+            browser.close()
+        print('PASS: guided regional compare, sector earnings trend, source limitations/language, no automatic Explore overwrite, mobile width, no page errors/external requests')
+    finally:
+        server.shutdown();server.server_close();thread.join()

@@ -7,7 +7,7 @@ server=create_server(ROOT/'data/skillspulse.sqlite3',port=0);thread=threading.Th
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(executable_path=os.environ.get('SKILLSPULSE_CHROMIUM'),headless=True,args=['--no-sandbox','--disable-background-networking']);context=browser.new_context(viewport={'width':1280,'height':900},accept_downloads=True);page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)));page.on('request',lambda req:outside.append(req.url) if not req.url.startswith(origin) else None)
-  page.goto(origin);expect(page.locator('#latest')).to_have_text('2,270,691')
+  page.goto(origin+'#all');expect(page.locator('#latest')).to_have_text('2,270,691')
   def ask(q):page.locator('#question').fill(q);page.locator('#ask-submit').click();expect(page.locator('#ask-result')).not_to_have_attribute('data-state','loading')
   ask('What is the latest unemployment rate in New Zealand?');expect(page.locator('#ask-value')).to_have_text('5.7%');expect(page.locator('#ask-evidence')).to_contain_text('HLFQ.S1F3S');expect(page.locator('#ask-evidence')).to_contain_text('Seasonally adjusted');expect(page.locator('#ask-compare')).to_contain_text('percentage points');checks.append('Exact NZ HLFS seasonally adjusted rate and evidence, rate changes pp')
   ask('NZ unemployment rate actual');expect(page.locator('#ask-value')).to_have_text('5.5%');expect(page.locator('#ask-evidence')).to_contain_text('HLFQ.S2F3QZ');checks.append('Published actual vs SA distinguished')

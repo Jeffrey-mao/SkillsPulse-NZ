@@ -123,7 +123,7 @@ def combined_html(status,groups):
 
 TREND_FIELDS=['series_id','scope','metric','group','quarter','value','unit','adjustment','source_status','source_raw','source_locator','publisher','release_id','release_title','published','source_url','source_sha256','licence','attribution','caveat','window_start','window_end','record_count','numeric_count','window_sha256','verification','warning']
 
-def trend_window_csv(db,release,series,start,end):
+def _trend_window(db,release,series,start,end):
     if not all(isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9._-]{1,100}',v) for v in (release,series)) or not all(isinstance(q,str) and re.fullmatch(r'\d{4}-Q[1-4]',q) for q in (start,end)) or start>end:raise ValueError('invalid trend window')
     t=trend(db,release,series);s=t['series'];periods={o['period'] for o in t['observations']}
     if start not in periods or end not in periods:raise ValueError('window endpoints must be published observation records')
@@ -137,8 +137,43 @@ def trend_window_csv(db,release,series,start,end):
     if s['metric']=='Total earnings':warning+=' Reported quarterly totals are not annual or individual earnings.'
     if s['adjustment']=='Actual':warning+=' Actual/non-seasonally adjusted values may reflect seasonal patterns.'
     shared={'series_id':s['id'],'scope':s['dimensions'].get(s['grp'],s['label']),'metric':s['metric'],'group':s['grp'],'unit':s['unit'],'adjustment':s['adjustment'],'source_locator':s['dimensions'].get('source_locator'),'caveat':s['caveat'],'window_start':start,'window_end':end,'record_count':len(observations),'numeric_count':n,'window_sha256':receipt,'verification':'recomputed_reviewed_snapshot','warning':warning}|source_fields(r)
+    return shared,observations
+
+def trend_window_csv(db,release,series,start,end):
+    shared,observations=_trend_window(db,release,series,start,end)
     out=io.StringIO(newline='');writer=csv.writer(out);writer.writerow(TREND_FIELDS)
     for o in observations:
         row=shared|{'quarter':o['period'],'value':o['value'],'source_status':o['status'],'source_raw':o['raw']}
         writer.writerow(safe_cell(row.get(k)) for k in TREND_FIELDS)
     return out.getvalue().encode('utf-8-sig')
+
+def trend_window_html(db,release,series,start,end):
+    """Offline report from the exact same reviewed record window and receipt as CSV."""
+    data,observations=_trend_window(db,release,series,start,end)
+    h=lambda v:html.escape(str(v),quote=True)
+    present=data['record_count'];numeric=data['numeric_count'];missing=present-numeric
+    def ordinal(q):return int(q[:4])*4+int(q[-1])-1
+    quarters=ordinal(end)-ordinal(start)+1;absent=quarters-present
+    if present==1:context='One published source record in this window; this is not a time trend.'
+    elif numeric<2:context='Fewer than two numeric observations; a trend cannot be established.'
+    else:context='Selected source observations are reported individually. They do not establish a forecast, causal explanation or statistical significance.'
+    if data['publisher']=='Stats NZ' and data['release_id'].startswith('stats-bed-'):
+        status_note='Source codes: F = final, R = revised, C = confidential. Other source codes are shown verbatim.'
+    else:status_note='Publisher source statuses are shown verbatim; blank numeric cells remain unavailable.'
+    parts=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>SkillsPulse NZ selected period evidence</title><style>body{font:15px/1.55 system-ui,sans-serif;color:#203930;background:#fff;max-width:950px;margin:25px auto;padding:20px}header{border-top:7px solid #17634d;padding-top:14px}h1{font-size:29px;line-height:1.18;margin:6px 0}h2{font-size:21px;color:#0b523c;border-bottom:2px solid #bfd8cb;padding-bottom:5px;margin-top:25px}h2,caption{break-after:avoid}.lede{font-size:17px}.meta{font-size:13px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.stat{background:#edf6f1;border:1px solid #c9ddd0;border-radius:6px;padding:12px;overflow-wrap:anywhere}.stat strong{display:block;font-size:25px;color:#104f3e}.context{background:#f3f6f4;border-left:4px solid #608f78;padding:12px}p{margin:5px 0 10px}dl{display:grid;grid-template-columns:minmax(90px,1fr) 3fr;margin:10px 0}dt,dd{margin:0;padding:6px;border-bottom:1px solid #dce6df;overflow-wrap:anywhere}dt{font-weight:600}table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}caption{text-align:left;font-weight:600;margin-bottom:8px}th,td{padding:8px;border-bottom:1px solid #dce6df;overflow-wrap:anywhere}th{background:#edf3ef}th:first-child{width:20%}th:nth-child(2){width:27%}.unavailable{font-weight:600;color:#8b2e15}.hash{font-family:monospace;overflow-wrap:anywhere}footer{border-top:1px solid #bfd8cb;margin-top:18px;padding-top:8px}.source{overflow-wrap:anywhere}@media(max-width:550px){body{margin:0;padding:12px;font-size:14px}.grid{grid-template-columns:1fr}.stat{padding:8px}.stat strong{font-size:21px}h1{font-size:24px}h2{font-size:18px}th,td{padding:5px;font-size:12px}dt,dd{padding:4px}}@page{size:A4;margin:12mm}@media print{body{margin:0;padding:0;font-size:10pt;line-height:1.35}.grid{grid-template-columns:repeat(3,1fr);margin:8px 0}.stat{padding:6px;break-inside:avoid}.stat strong{font-size:18pt}h1{font-size:23pt}h2{margin-top:12px;font-size:15pt}p{margin:3px 0 5px}dt,dd,th,td{padding:4px}.meta{font-size:8.5pt}thead{display:table-header-group}tr{break-inside:avoid}.context{padding:8px}}</style></head><body><header><p>SKILLSPULSE NZ · REVIEWED SOURCE EVIDENCE</p><h1>Selected period evidence <span lang="zh-CN">选定期间证据</span></h1><p class="lede">',f'{h(data["metric"])} · {h(data["scope"])}</p><p><strong>{h(start)} to {h(end)}</strong> · {h(data["unit"])} · {h(data["adjustment"])}</p></header><main>',
+      f'<section aria-labelledby="coverage-title"><h2 id="coverage-title">Selected range · <span lang="zh-CN">选定范围</span></h2><div class="grid"><div class="stat"><strong>{numeric}</strong>Numeric observations</div><div class="stat"><strong>{missing}</strong>Published but missing / suppressed</div><div class="stat"><strong>{absent}</strong>Quarters without a published record</div></div>',
+      f'<p>{present} actual source records across {quarters} calendar quarters (inclusive). No rows are invented for unpublished quarters.</p><p class="context">{h(context)} {h(data["warning"])}</p></section>',
+      '<section aria-labelledby="definition-title"><h2 id="definition-title">Measurement and definition</h2><dl>']
+    for title,key in (('Metric','metric'),('Scope','scope'),('Statistical group','group'),('Original unit','unit'),('Adjustment','adjustment'),('Series ID','series_id'),('Source locator','source_locator')):
+        parts.append(f'<dt>{h(title)}</dt><dd>{h(data.get(key) or "Not supplied")}</dd>')
+    parts.extend(['</dl>',f'<p><strong>Source definition / caveat:</strong> {h(data.get("caveat") or "No additional definition stored with this reviewed series; consult the original publication.")}</p></section>',
+      '<section aria-labelledby="observed-title"><h2 id="observed-title">Actual published observations</h2><p>No interpolation. Missing is not zero. Values retain the original measurement unit.</p><table><caption>Selected published observation records, chronological order</caption><thead><tr><th scope="col">Quarter</th><th scope="col">Value</th><th scope="col">Source status</th><th scope="col">Raw source cell</th></tr></thead><tbody>'])
+    for o in observations:
+        value=o['value'];cell=' class="unavailable"' if value is None else ''
+        shown='Unavailable' if value is None else str(value)
+        parts.append(f'<tr><th scope="row">{h(o["period"])}</th><td{cell}>{h(shown)}</td><td>{h(o["status"] or "Not supplied")}</td><td>{h(o["raw"] if o["raw"] is not None else "Not supplied")}</td></tr>')
+    parts.append(f'</tbody></table><p class="meta">{h(status_note)}</p></section><section aria-labelledby="source-title" class="source"><h2 id="source-title">Publication, provenance and licence</h2>')
+    for title,key in (('Publisher','publisher'),('Publication','release_title'),('Published','published'),('Release ID','release_id'),('Official source URL','source_url'),('Source SHA-256','source_sha256'),('Licence','licence'),('Attribution','attribution'),('Window SHA-256','window_sha256'),('Verification','verification')):
+        v=h(data[key]);parts.append(f'<p><strong>{h(title)}:</strong> <span class="{"hash" if key.endswith("sha256") else "meta"}">{v}</span></p>')
+    parts.append('<p class="meta">The range receipt identifies the server-recomputed official observations, series metadata and source vintage; it is not a signature or a guarantee of present-day accuracy. No saved workspace data, questions or AI output are included. Independent statistical evidence, no publisher endorsement.</p></section></main><footer>Print using the browser Print command or Save as PDF. Standalone local report, no external resources. <span lang="zh-CN">未发布及缺失数据不作插值；本报告不是预测。</span></footer></body></html>')
+    return ''.join(parts).encode('utf-8')

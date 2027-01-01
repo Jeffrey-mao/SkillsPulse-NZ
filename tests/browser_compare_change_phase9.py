@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temp:
             page = context.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(origin) else None)
-            page.goto(origin)
+            page.goto(origin+'#all')
             expect(page.locator("#latest")).to_have_text("2,270,691")
             page.locator("#compare-change-details summary").click()
             expect(page.locator("#compare-change-run")).to_be_disabled()
