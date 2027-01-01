@@ -10,13 +10,14 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Find the right indicator:** cross-publication English/Chinese search across industries, regions, occupations and available metrics, with exact source definitions.
 - **Compare published periods:** same-source benchmarking and two-quarter observed changes, including percentage points or index points where applicable. Missing or suppressed values remain unavailable.
 - **2023 Census occupation profile:** compare detailed occupation counts for employed usual residents aged 15+ across official regions at the Census reference date. This is a separate point-in-time source, not current vacancies, demand or salary.
+- **Occupation and regional workforce context:** review historical occupation counts alongside explicitly separate later aggregate indicators, with a source-linked printable brief and CSV.
 - **Build decision evidence:** save named workspaces, follow explicitly selected local thresholds, and export source-linked CSV or printable evidence briefs.
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.13
+### Latest release — 0.14
 
-Adds a separately verified detailed occupation profile for 7 March 2023: 358 original ANZSCO four-digit occupation codes across 16 standard regions and New Zealand total, exact published counts and confidential cells. Dedicated point-in-time comparisons and source-bound CSV keep Census results distinct from quarterly employment and advertisements. Data coverage guidance explicitly separates available measures, publication dates and limitations.
+Adds an occupation workforce evidence brief combining separately reviewed 2023 Census occupation counts and later all-occupation aggregate indicators. Each row preserves its original geography, period, definition, unit, source, and missing status. Exact-scope gaps stay unavailable rather than substituting pooled regions; no cross-source calculation, labour shortage inference or current occupation count. Export the reviewed evidence as CSV or a print-ready executive brief.
 
 ## Get started
 
@@ -71,7 +72,7 @@ Private preferences, decision workspaces, watches, local backups and optional mo
 - [Indicator discovery](docs/PHASE10-INDICATOR-DISCOVERY.md)
 - [Combined backup & recovery](docs/PHASE10-COMBINED-RECOVERY.md)
 - [Local threshold watch workflow](docs/PHASE9-WATCH.md)
-- [Latest verification and technical limitations](docs/PHASE13-VERIFICATION.md)
+- [Latest verification and technical limitations](docs/PHASE14-VERIFICATION.md)
 
 Historical engineering records and version tags are preserved in Git. The application is tested in isolated local profiles; enterprise customer identity, infrastructure and production deployment require separate controlled validation.
 

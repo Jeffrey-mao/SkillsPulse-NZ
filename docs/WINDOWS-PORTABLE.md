@@ -38,7 +38,7 @@ Phase 7 extra Windows acceptance: use disposable database/state and actual 0.7 E
 The build script creates a fourth native executable, `SkillsPulse Maintenance.exe`. Stop the main application before opening it. See [operator guide](PHASE8-MAINTENANCE.md); no model, Node, admin or paid service is needed.
 
 
-## Separate Census occupation reference (0.13 current acceptance)
+## Separate Census occupation reference and workforce brief
 The package includes the unchanged seven quarterly raw source files and database plus a distinct pinned historical profile database and its original public CSV under `app/data/reference/`. The existing maintenance console only manages the reviewed quarterly database, not this separate reference file. Keep the prior installation and local workspaces untouched; replace the desktop shortcut only after independent actual native acceptance.
 
 From the extracted candidate `app` folder, the included Python runtime can run `python -m skillspulse.census_occupation --check` with the operator-local runtime, validating all selected profile rows and raw checksum. The profile is separately frozen for each local server session; missing/tampered reference returns 503 for occupation endpoints, while unchanged quarterly data remains usable. No explicit new data download is needed for a complete verified package.
