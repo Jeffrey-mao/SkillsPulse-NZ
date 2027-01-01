@@ -15,3 +15,5 @@
 - **HLFS employment rate**: employed working-age population divided by the working-age population; not a filled-jobs count.
 - **QES average ordinary-time hourly earnings**: gross mean (not median) for covered jobs/businesses and ordinary hours; not individual job offer, occupational salary, or guaranteed wage.
 - **Controlled statistical question**: one recognised metric, one supported published dimension, an optional adjustment/quarter; produce evidence or reject unsupported wording.
+
+- **2023 Census occupation profile:** a separate, single-date employed usually-resident population count (ages 15+, 7 March 2023). Original four-digit ANZSCO groups, region of usual residence, published total sex; not current job demand or vacancy, occupational wage, trend or inferred skill requirements. Source values randomly rounded; confidential counts stay missing.

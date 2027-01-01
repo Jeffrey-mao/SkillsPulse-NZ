@@ -19,6 +19,7 @@ from .watch import WatchCatalog
 from .recovery import Recovery,MAX_RECOVERY
 from .decision_brief import trend_window_csv,trend_window_html
 from .preferences import PreferencesStore
+from .occupation_service import OccupationService,OccupationUnavailable,OccupationConflict
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
 @dataclass(frozen=True)
@@ -100,14 +101,17 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     recovery=Recovery(workspace,watches,changed)
     if preferences_path is None and workspace_path is not None:preferences_path=Path(workspace_path).parent/'preferences-v1.json'
     preferences=PreferencesStore(preferences_path)
+    occupation=OccupationService(db_path)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.12'
+        server_version='SkillsPulse/0.13'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
             if code==200 and self.path.startswith('/api/') and not self.path.startswith(('/api/desktop/','/api/health')) and changed():
                 code=503;body=b'{"error":"database snapshot changed; stop and verify before restarting"}';mime='application/json; charset=utf-8';headers=None
+            if code==200 and self.path.startswith('/api/occupation/') and occupation.changed():
+                code=503;body=b'{"error":"occupation reference data missing or changed; use verified release"}';mime='application/json; charset=utf-8';headers=None
             self.server.record_status(code);self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
             for k,v in (headers or {}).items():self.send_header(k,v)
             self.end_headers()
@@ -139,7 +143,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.12','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.13','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -155,7 +159,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.12','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.13','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
                 if path=='/api/preferences':
                     if params:raise ValueError('unexpected preferences parameters')
@@ -189,7 +193,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     quality=memo_public('quality',lambda:audit(db_path))
                     if path=='/api/freshness':return self.data(freshness.view(quality))
-                    result=diagnostics_export('0.12',quality,freshness,self.server.diagnostics())
+                    result=diagnostics_export('0.13',quality,freshness,self.server.diagnostics())
                     return self.send_content(200,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2).encode(),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-safe-diagnostics.json"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
@@ -223,6 +227,18 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if path=='/api/releases':
                     if params:raise ValueError('unexpected parameter')
                     return self.data(list_releases(db_path))
+                if path.startswith('/api/occupation/'):
+                    if path=='/api/occupation/catalog':
+                        if params:raise ValueError('occupation catalogue takes no parameters')
+                        return self.data(occupation.catalog())
+                    if path in {'/api/occupation/profile','/api/occupation/profile-csv','/api/occupation/compare','/api/occupation/compare-csv'}:
+                        iscsv=path.endswith('-csv');iscompare=path.startswith('/api/occupation/compare')
+                        fields={'mode','fixed','selected'} if iscompare else {'region','occupation'}
+                        if set(params)!=fields|({'digest'} if iscsv else set()):raise ValueError('exact occupation profile parameters required')
+                        result=occupation.compare(params['mode'][0],params['fixed'][0],params['selected'][0].split(',')) if iscompare else occupation.profile(params['region'][0],params['occupation'][0])
+                        if not iscsv:return self.data(result)
+                        return self.send_content(200,occupation.export(result,params['digest'][0]),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-census-occupation.csv"'})
+                    return self.data({'error':'unknown occupation reference operation'},404)
                 if path=='/api/catalog':
                     if set(params)!={'release'} or not params['release'][0]:raise ValueError('release required')
                     return self.data(catalog(db_path,params['release'][0]))
@@ -241,9 +257,11 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     for o in result['observations']:
                         writer.writerow([release['title'],s['id'],s['label'],o['period'],o['value'] if o['value'] is not None else '',s['unit'],s['adjustment'],o['status'],o['raw'],release['source_url'],release['download_url'],release['sha256'],release['licence_url'],release['attribution']])
                     return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-series.csv"'})
-                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js','/preferences.js','/recovery.js','/analyst.js','/guided.js','/navigation.js'} and not params:
-                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','analyst.js':'application/javascript; charset=utf-8','guided.js':'application/javascript; charset=utf-8','navigation.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
+                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js','/preferences.js','/recovery.js','/analyst.js','/guided.js','/navigation.js','/coverage.js','/occupation.js'} and not params:
+                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','analyst.js':'application/javascript; charset=utf-8','guided.js':'application/javascript; charset=utf-8','navigation.js':'application/javascript; charset=utf-8','coverage.js':'application/javascript; charset=utf-8','occupation.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
                 return self.data({'error':'not found'},404)
+            except OccupationConflict:return self.data({'error':'displayed occupation evidence changed; review again'},409)
+            except OccupationUnavailable:return self.data({'error':'occupation reference data unavailable or changed; use verified release'},503)
             except WorkspaceConflict:return self.data({'error':'workspace changed before export; reload'},409)
             except WorkspaceUnavailable:return self.data({'error':'workspace unavailable; preserve existing file and retry'},503)
             except FreshnessUnavailable:return self.data({'error':'source check record unavailable; preserve existing file and retry'},503)

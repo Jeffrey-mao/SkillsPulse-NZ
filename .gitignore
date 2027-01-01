@@ -4,6 +4,8 @@ __pycache__/
 *.sqlite3-*
 data/raw/*
 !data/raw/.gitkeep
+data/reference/*
+!data/reference/.gitkeep
 artifacts/
 
 # Explicit per-user board state must never enter program source/release artifacts.

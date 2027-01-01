@@ -102,3 +102,23 @@ html[data-active-view]:not([data-active-view=overview]):not([data-active-view=al
 @media(max-width:620px){.guided-controls{grid-template-columns:minmax(0,1fr)}.guided-controls select{max-width:100%}}
 
 .national-cards .national-definition{font-size:12px;line-height:1.35;color:#365767;margin:8px 0;min-height:2.7em}.national-cards article{display:flex;flex-direction:column}.national-cards .national-evidence{margin-top:auto}
+
+
+/* Phase13 coverage register: source and units stay explicit, including separate vintage and gaps. */
+.coverage-shortcut{display:block;font-size:12px;font-weight:650;margin:8px 0;color:#17685f}.coverage-boundaries{padding:14px;background:#f3f7f9;border:1px solid #d6e2e7;border-radius:8px;margin:14px 0}.coverage-boundaries h3{margin:0;font-size:15px}.coverage-boundaries ul{padding-inline-start:20px;margin:9px 0 0;display:grid;gap:7px;color:#3f5965;font-size:13px;line-height:1.5}.coverage-panel #coverage-topic{max-width:410px}.coverage-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.coverage-record{border:1px solid #d1dfe4;border-radius:8px;background:#f9fbfc;padding:14px;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}.coverage-record h4{margin:0;color:#244854;font-size:15px}.coverage-record p{margin:6px 0;font-size:12px;line-height:1.48;color:#405966}.coverage-record .coverage-unit{font-weight:700;color:#27594f}.coverage-record .coverage-note{background:#e9f2f3;border-left:3px solid #43847c;padding:7px}.coverage-actions{display:flex;gap:8px;align-items:end;margin-top:auto;padding-top:8px;flex-wrap:wrap}.coverage-actions label{flex:1 1 200px;min-width:0}.coverage-actions select{min-width:0;width:100%}.coverage-actions button{white-space:normal;min-height:40px}.coverage-source a{font-weight:650}.coverage-source{margin-bottom:8px!important}.coverage-record p.coverage-meta{font-variant-numeric:tabular-nums}.coverage-boundaries [hidden]{display:none!important}.coverage-panel h2{scroll-margin-top:145px}@media(max-width:750px){.coverage-rows{grid-template-columns:minmax(0,1fr)}.coverage-record{padding:12px}.coverage-actions button{width:100%}}
+
+/* Phase13 historical Census occupation profile */
+.occupation-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.occupation-controls label{display:grid;gap:6px;min-width:0}
+.occupation-controls input,.occupation-controls select{max-width:100%;width:100%;min-width:0}
+.occupation-full{grid-column:1/-1}.occupation-actions{display:flex;flex-wrap:wrap;gap:10px}
+.occupation-actions button{white-space:normal;max-width:100%}
+.occupation-observation{padding:16px;border-radius:12px;background:#f4faf8;border:1px solid #dce7e3;margin:14px 0;overflow-wrap:anywhere}
+.occupation-observation h3,.occupation-observation p{margin:5px 0}
+.occupation-observation strong{font-size:2rem;letter-spacing:-.03em;color:#125b4d}
+.occupation-limitations{margin-top:20px;border-top:1px solid #dce7e3;padding-top:10px;overflow-wrap:anywhere}
+.occupation-limitations p{margin:8px 0}
+#occupation-comparison{margin:16px 0}
+@media(max-width:600px){.occupation-controls{grid-template-columns:minmax(0,1fr)}}
+
+.occupation-limitations details{padding:10px 12px;border:1px solid #d4e0e6;background:#f6fafb;border-radius:8px;margin-top:12px}.occupation-limitations summary{cursor:pointer;color:#185d56;font-weight:650}.occupation-limitations details p{font-size:13px;color:#405c69}

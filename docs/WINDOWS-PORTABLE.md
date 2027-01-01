@@ -1,6 +1,6 @@
 # Windows x64 portable build and real validation guide
 
-The Windows portable route is independent from installed Python, npm, Node.js or cloud-model accounts. It uses the publisher's [Python 3.14.11 Windows embeddable package](https://www.python.org/downloads/release/python-31411/), 12,663,205 bytes, [exact ZIP](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip) SHA-256 `52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964`. Original PSF license retained in runtime/LICENSE.txt. The private project source includes the launchers' C# source and original geometric icon. No model binaries included; optional AI retains the prior Qwen model's explicit size, licence and checksums in LOCAL-AI.md.
+The Windows portable route is independent from installed Python, npm, Node.js or cloud-model accounts. It uses the publisher's [Python 3.14.11 Windows embeddable package](https://www.python.org/downloads/release/python-31411/), 12,663,205 bytes, [exact ZIP](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip) SHA-256 `52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964`. Original PSF license retained in runtime/LICENSE.txt. The public project source includes the launchers' C# source and original geometric icon. No model binaries included; optional AI retains the prior Qwen model's explicit size, licence and checksums in LOCAL-AI.md.
 
 Build staging folder on any Python 3.10+ developer machine:
 
@@ -8,7 +8,7 @@ Build staging folder on any Python 3.10+ developer machine:
 python tools/package_windows.py --runtime-zip /path/python-3.14.11-embed-amd64.zip --output /new/Skillspulse-Portable
 ```
 
-Inside the fresh folder, Windows developer compiles the 3 narrow native x64 GUI launcher EXEs with the existing Windows .NET Framework `csc.exe` and included `launcher/Build-Launchers.ps1`. No third-party compiler installer, admin elevation, startup registration, firewall rule, unsigned binary signing bypass or arbitrary script policy change is required. If script policy disallows PS1, perform the explicit compiler command in that existing shell, no policy change. Build outputs are unsigned: do not claim SmartScreen will never warn. Independently verify hashes and inspect source. Release packaging must include the entire folder, not just a launcher.
+Inside the fresh folder, Windows developer compiles the 4 narrow native x64 GUI launcher EXEs with the existing Windows .NET Framework `csc.exe` and included `launcher/Build-Launchers.ps1`. No third-party compiler installer, admin elevation, startup registration, firewall rule, unsigned binary signing bypass or arbitrary script policy change is required. If script policy disallows PS1, perform the explicit compiler command in that existing shell, no policy change. Build outputs are unsigned: do not claim SmartScreen will never warn. Independently verify hashes and inspect source. Release packaging must include the entire folder, not just a launcher.
 
 ## User workflow after actual Windows approval
 
@@ -36,3 +36,11 @@ Phase 7 extra Windows acceptance: use disposable database/state and actual 0.7 E
 ### Independent visual maintenance console (Phase 8)
 
 The build script creates a fourth native executable, `SkillsPulse Maintenance.exe`. Stop the main application before opening it. See [operator guide](PHASE8-MAINTENANCE.md); no model, Node, admin or paid service is needed.
+
+
+## Separate Census occupation reference (0.13 current acceptance)
+The package includes the unchanged seven quarterly raw source files and database plus a distinct pinned historical profile database and its original public CSV under `app/data/reference/`. The existing maintenance console only manages the reviewed quarterly database, not this separate reference file. Keep the prior installation and local workspaces untouched; replace the desktop shortcut only after independent actual native acceptance.
+
+From the extracted candidate `app` folder, the included Python runtime can run `python -m skillspulse.census_occupation --check` with the operator-local runtime, validating all selected profile rows and raw checksum. The profile is separately frozen for each local server session; missing/tampered reference returns 503 for occupation endpoints, while unchanged quarterly data remains usable. No explicit new data download is needed for a complete verified package.
+
+Open Occupation profile from Overview in actual browser, search software developer / 2613, select Waikato Region and optional Total New Zealand, check 2,286 / 38,946 and reference date 2023-03-07, export both digest-bound CSVs with source SHA and snapshot logical SHA; verify confidential cells stay unavailable and no quarterly count changes. Review the source evidence and limitations. Keep old application and exact data bytes for rollback. The profile does not alter saved evidence or activate a real customer deployment.

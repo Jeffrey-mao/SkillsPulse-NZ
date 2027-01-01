@@ -36,7 +36,11 @@ with tempfile.TemporaryDirectory() as directory:
    # Reordered network delivery cannot revive results for an earlier query.
    second=b.new_page(viewport={'width':1100,'height':800});second.on('pageerror',lambda error:errors.append(str(error)));second.on('request',lambda r:outside.append(r.url) if not r.url.startswith(origin) else None);held=[]
    second.route('**/api/catalog?release=stats-lms-*',lambda route:held.append(route))
-   second.goto(origin+'/#explore-title');expect(second.locator('#latest')).to_have_text('2,270,691');second.locator('#search').fill('unemployment rate');second.wait_for_timeout(250);assert held
+   second.goto(origin+'/#explore-title');expect(second.locator('#latest')).to_have_text('2,270,691');second.locator('#search').fill('unemployment rate');
+   # Wait for the actual intercepted request; fixed sleep was unreliable under concurrent QA.
+   deadline=time.monotonic()+5
+   while not held and time.monotonic()<deadline:second.wait_for_timeout(50)
+   assert held,'expected delayed official catalogue request was not intercepted'
    second.locator('#search').fill('construction advertisement');second.wait_for_timeout(150)
    for r in held:r.continue_()
    expect(second.locator('#search-results-status')).to_contain_text('published indicators found');expect(second.locator('#search-results li').first).to_contain_text('Construction');expect(second.locator('#search-results li').first).not_to_contain_text('Unemployment rate');expect(second.locator('#latest')).to_have_text('2,270,691');second.close()

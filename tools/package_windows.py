@@ -40,6 +40,27 @@ def copy_reviewed_data(source,dest):
   except BaseException:
    shutil.rmtree(dest);raise
 
+def copy_census_reference(source,dest):
+ # The 7 quarterly source files and maintenance allowlist remain untouched.
+ # A separate immutable source is deliberately packaged only after deep reconciliation.
+ if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
+ from skillspulse.census_occupation import reconcile
+ from skillspulse.occupation_service import NAME,RAW_NAME
+ source,dest=Path(source),Path(dest);db=source/NAME;raw_dir=source/'reference';raw=raw_dir/RAW_NAME
+ target_db=dest/NAME;target_raw_dir=dest/'reference';target_raw=target_raw_dir/RAW_NAME
+ if source.is_symlink() or dest.is_symlink() or raw_dir.is_symlink() or db.is_symlink() or raw.is_symlink() or not db.is_file() or not raw.is_file() or target_db.exists() or target_db.is_symlink() or target_raw_dir.exists() or target_raw_dir.is_symlink():raise ValueError('approved occupation reference missing or destination exists')
+ if any(Path(str(db)+suffix).exists() for suffix in ('-wal','-shm','-journal')):raise ValueError('occupation reference sidecar present')
+ before=(sha(db),sha(raw));receipt=reconcile(db,raw)
+ try:
+  target_raw_dir.mkdir();shutil.copy2(db,target_db);shutil.copy2(raw,target_raw)
+  if (sha(db),sha(raw))!=before or (sha(target_db),sha(target_raw))!=before:raise ValueError('occupation reference changed during packaging')
+  reconcile(target_db,target_raw)
+  return receipt
+ except BaseException:
+  if target_db.exists():target_db.unlink()
+  if target_raw_dir.exists():shutil.rmtree(target_raw_dir)
+  raise
+
 def package(runtime,output):
  runtime=Path(runtime).resolve();output=Path(output).resolve()
  if runtime.stat().st_size!=RUNTIME_BYTES or sha(runtime)!=RUNTIME_SHA:raise ValueError('official embedded Python SHA-256/size mismatch')
@@ -60,12 +81,13 @@ def package(runtime,output):
   for directory in ('skillspulse','static','docs'):
    shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*','workspace-v1.json','workspaces-v2.json','workspace-v1.lock','workspaces-v2.lock','.skillspulse-workspace*.tmp','preferences-v1.json','preferences-v1.lock','.skillspulse-preferences-*.tmp','.skillspulse-recovery-*','watch-v1.json','.skillspulse-watch-*.tmp','watch-v1.lock','source-check-v1.json','.skillspulse-source-check-*.tmp'))
   copy_reviewed_data(ROOT/'data',app/'data')
+  copy_census_reference(ROOT/'data',app/'data')
   for file in ('README.md','GLOSSARY.md'):shutil.copy2(ROOT/file,app/file)
   shutil.copytree(ROOT/'tools/windows',output/'launcher')
   (output/'models'/'llama').mkdir(parents=True)
   (output/'README-FIRST.txt').write_text('SkillsPulse NZ Windows x64 portable staging folder\nBuild native launchers first with launcher/Build-Launchers.ps1 on Windows. Then double-click SkillsPulse.exe. Use Stop SkillsPulse.exe to stop the authenticated local service. No system Python, administrator, npm or paid API is needed. Use SkillsPulse Maintenance.exe for explicit reviewed local data operations after stopping the main app. Optional AI requires separate verified downloads; see app/docs/WINDOWS-PORTABLE.md and app/docs/LOCAL-AI.md.\n请完整解压目录。此为 Windows 编译待验收包，编译完成后双击 SkillsPulse.exe；关闭服务请使用 Stop SkillsPulse.exe。AI 可选，不自动下载或收费。\n',encoding='utf-8-sig')
   manifest={p.relative_to(output).as_posix():{'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted(output.rglob('*')) if p.is_file()}
-  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase12','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
+  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase13','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
   return {'files':len(manifest),'bytes':sum(v['bytes'] for v in manifest.values()),'output':str(output)}
  except Exception:
   # Output was newly created for this operation; no pre-existing user directory is deleted.
