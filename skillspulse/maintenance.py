@@ -96,7 +96,7 @@ class Maintenance:
 def make_server(maintenance,token):
  if not isinstance(token,str) or not DIGEST.fullmatch(token):raise ValueError('invalid console token')
  class Handler(BaseHTTPRequestHandler):
-  server_version='SkillsPulseMaintenance/0.14'
+  server_version='SkillsPulseMaintenance/0.15'
   def log_message(self,*args):pass
   def response(self,code,body,mime='application/json; charset=utf-8',download=False):
    if not isinstance(body,bytes):body=json.dumps(body,ensure_ascii=False,allow_nan=False).encode()
@@ -157,7 +157,7 @@ def main(argv=None):
   maintenance=Maintenance(a.db,a.raw);token=secrets.token_hex(32);server=make_server(maintenance,token)
   directory=state_base()/('maintenance-session-'+fingerprint(maintenance.db));url=f'http://127.0.0.1:{server.server_port}'
   if directory.is_symlink():raise ValueError('local maintenance state directory is unsafe')
-  write_state(directory,{'url':url,'token':token,'version':'0.14'});record=directory/'state.json'
+  write_state(directory,{'url':url,'token':token,'version':'0.15'});record=directory/'state.json'
   if not a.no_browser:webbrowser.open(url+'#'+token)
   server.serve_forever()
  except KeyboardInterrupt:pass

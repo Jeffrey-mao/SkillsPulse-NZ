@@ -4,6 +4,10 @@
 
 A local-first bilingual analytics application for exploring official workforce and employment statistics, comparing published indicators and preparing traceable decision evidence. It runs on your own computer, without a paid API or a required cloud model.
 
+## See a real result without installing
+
+[Open the verified 2023 Census example](docs/examples/README.md): Waikato 2,286 and Auckland 17,826 employed usual residents aged 15+ in ANZSCO 2613. Includes the actual application screenshot, exact exported CSV and a read-only report. These are historical occupation counts, not vacancies or current demand.
+
 ## What you can do
 
 - **Explore the labour market:** national employment and unemployment, mean hourly earnings, filled jobs, and historical job-advertisement indices.
@@ -15,9 +19,9 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.14
+### Latest release — 0.15
 
-Adds an occupation workforce evidence brief combining separately reviewed 2023 Census occupation counts and later all-occupation aggregate indicators. Each row preserves its original geography, period, definition, unit, source, and missing status. Exact-scope gaps stay unavailable rather than substituting pooled regions; no cross-source calculation, labour shortage inference or current occupation count. Export the reviewed evidence as CSV or a print-ready executive brief.
+Adds a one-click source-linked workforce example from Overview: software and applications programmers (ANZSCO 2613), Waikato and Auckland, at the 2023 Census. Fixes stale context visibility so invalidated or unverified evidence is hidden and removed even when the historical profile remains valid. The same historical and later aggregate indicators remain distinct.
 
 ## Get started
 
@@ -72,7 +76,7 @@ Private preferences, decision workspaces, watches, local backups and optional mo
 - [Indicator discovery](docs/PHASE10-INDICATOR-DISCOVERY.md)
 - [Combined backup & recovery](docs/PHASE10-COMBINED-RECOVERY.md)
 - [Local threshold watch workflow](docs/PHASE9-WATCH.md)
-- [Latest verification and technical limitations](docs/PHASE14-VERIFICATION.md)
+- [Latest verification and technical limitations](docs/PHASE15-VERIFICATION.md)
 
 Historical engineering records and version tags are preserved in Git. The application is tested in isolated local profiles; enterprise customer identity, infrastructure and production deployment require separate controlled validation.
 

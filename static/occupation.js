@@ -10,8 +10,11 @@
       occupation:'职业（ANZSCO 第 4 级）',search:'按职业名称或四位编码搜索',searchHint:'例如：软件开发、注册护士、2613、software',choose:'请选择已发布职业',region:'通常居住地区',peer:'可选对比地区',noPeer:'不比较',review:'核对人口普查证据',retry:'重新加载目录',loading:'正在加载已核验人口普查目录…',ready:'请选择职业及地区；现有季度分析不受影响。',reviewed:'已核对准确人口普查证据；现有季度分析保持不变。',few:'未匹配到职业，请尝试更宽泛的原英文名称或准确四位编码。',clearSearch:'清除搜索并浏览全部职业组',match:'项匹配的已发布职业',busy:'正在读取准确的历史统计…',failed:'未能核验证据，请重试；不会显示旧结果。',catalogueFailed:'人口普查目录暂不可用，请重试。',stale:'选择已变更，请重新核对。',
       counts:'已发布的 15 岁及以上就业常住居民人数',date:'参考日期（人口普查当晚）',source:'来源',unknownPublished:'此摘录未提供正式发布日期。',status:'来源状态',published:'已发布',confidential:'保密／抑制',notAvailable:'不可用（不是零）',sourceHash:'来源 SHA-256',licence:'CC BY 4.0 许可证',sourceLink:'原始数据表 ↗',rawLink:'来源 CSV ↗',coverage:'目录覆盖',regions:'个地理口径（含新西兰全国）',numeric:'已发布数值',missing:'保密数值',selected:'所选地区',comparison:'同一职业、同一人口普查日期',compareCoverage:'比较覆盖',count:'就业人数',warning:'这是某一历史时点的就业常住居民人数，不是当前招聘空缺、用工需求、个人工资、季度趋势或工作地点岗位数。不可相加重叠地区或推算保密数据。',quality:'来源数据质量评级为中等；16.3% 职业回答经插补。人数经随机舍入保护保密性。出生性别合计是直接发布数值，并非本软件计算。',exportProfile:'导出职业概况 CSV ↓',exportCompare:'导出对比 CSV ↓',downloading:'正在核验已审核证据后导出…',downloaded:'已下载核验 CSV。',exportStale:'证据已变化，请重新核对后下载。',exportFailed:'未能核验导出，请重试。'}
   };
+  const presetWords={en:{kicker:'TRY A REAL ANALYST TASK',title:'Software programmers: Waikato and Auckland',description:'Open the exact historical ANZSCO 2613 Census comparison (7 March 2023), then optionally review separate workforce context. Not current hiring demand or salaries.',notice:'Replaces the unsaved occupation selection only. Quarterly analysis and saved workspaces stay unchanged.',action:'Review this verified example →'},zh:{kicker:'试用真实分析任务',title:'软件程序员：怀卡托与奥克兰',description:'打开准确历史 ANZSCO 2613 人口普查对比（2023年3月7日），然后可独立审核劳动力背景。不代表当前招聘需求或薪资。',notice:'仅替换未保存职业选择，季度分析及已保存工作区不变。',action:'审核此已核验示例 →'}};
+  Object.assign(strings.en,{presetLoading:'Preparing the exact published example…',presetUnavailable:'The exact example occupation or region is not available in this verified catalogue. No substitute has been selected.',presetReviewed:'Exact Census evidence reviewed for the Waikato / Auckland example. Broader workforce context is optional below.'});Object.assign(strings.zh,{presetLoading:'正在准备准确已发布示例…',presetUnavailable:'此已核验目录缺少准确示例职业或地区，未选择替代项。',presetReviewed:'已核对怀卡托／奥克兰准确人口普查示例。下方可选择审核劳动力背景。'});
   const t=k=>strings[lang==='zh'?'zh':'en'][k]||k;
   let catalog=null, result=null, seq=0, busy=false, started=false, downloadBusy=false;
+  const example=Object.freeze({occupation:'2613',region:'Waikato Region',peer:'Auckland Region'});let pendingExample=false,openingExample=false;
   const local = ['occupation-search-clear','occupation-search','occupation-code','occupation-region','occupation-peer'];
   const val=id=>el(id).value;
   function status(id,key){el(id).dataset.message=key;el(id).textContent=key?t(key):'';}
@@ -91,7 +94,7 @@
       if(!Array.isArray(c.regions)||!Array.isArray(c.occupations)||!c.regions.length||!c.occupations.length||!c.source)throw Error('invalid catalogue');
       catalog=c;searchChoices();options('occupation-region',c.regions,'Total New Zealand');updateRegions();catalogRender();status('occupation-status','ready');
     }catch{status('occupation-status','catalogueFailed');el('occupation-retry').hidden=false;}
-    finally{busy=false;enable();}
+    finally{busy=false;enable();drainExample();}
   }
   function valid(p,r,o){
     return p?.region?.code===r&&p?.occupation?.code===o&&p.reference_date==='2023-03-07'&&p.source?.sha256===catalog?.source?.sha256&&
@@ -109,7 +112,7 @@
         if(compare.mode!=='occupation_across_regions'||compare.fixed!==o||compare.reference_date!==profile.reference_date||compare.source?.sha256!==profile.source.sha256||!Array.isArray(compare.rows)||compare.rows.length!==2||![r,p].every(code=>compare.rows.some(row=>valid(row,code,o)))||!/^[a-f0-9]{64}$/.test(compare.evidence_digest||''))throw Error('invalid compare');}
       if(id!==seq)return;result={profile,compare,region:r,occupation:o,peer:p};status('occupation-status','reviewed');render();window.dispatchEvent(new CustomEvent('skillspulse:occupation-reviewed',{detail:result}));
     }catch{if(id===seq)status('occupation-status','failed');}
-    finally{if(id===seq){busy=false;enable();}}
+    finally{if(id===seq){busy=false;enable();drainExample();}}
   }
   async function download(compareMode){
     if(!result||busy||downloadBusy||compareMode&&!result.compare)return;
@@ -124,19 +127,40 @@
       const body=await res.blob();if(id!==seq)return;
       const link=document.createElement('a'),url=URL.createObjectURL(body);link.href=url;link.download='skillspulse-census-'+route+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status('occupation-export-status','downloaded');
     }catch{if(id===seq)status('occupation-export-status','exportFailed');}
-    finally{if(id===seq){downloadBusy=false;enable();}}
+    finally{if(id===seq){downloadBusy=false;enable();drainExample();}}
+  }
+  function openExample(){
+    pendingExample=true;
+    // The only side effect is changing unsaved occupation selectors and reading exact official evidence.
+    window.navigateSkillsPulse('#occupation-title',el('occupation-title'));
+    if(!catalog&&!busy){started=true;initialize();}else drainExample();
+  }
+  async function drainExample(){
+    if(!pendingExample||openingExample||busy||downloadBusy||!catalog)return;
+    pendingExample=false;openingExample=true;
+    try {
+      invalidate('presetLoading');
+      if(!occupation(example.occupation)||!region(example.region)||!region(example.peer)){status('occupation-status','presetUnavailable');return;}
+      el('occupation-search').value=example.occupation;searchChoices();el('occupation-code').value=example.occupation;
+      el('occupation-region').value=example.region;updateRegions();el('occupation-peer').value=example.peer;
+      if(val('occupation-code')!==example.occupation||val('occupation-region')!==example.region||val('occupation-peer')!==example.peer){status('occupation-status','presetUnavailable');return;}
+      enable();await review();
+      if(result?.occupation===example.occupation&&result?.region===example.region&&result?.peer===example.peer){status('occupation-status','presetReviewed');if(['occupation','all'].includes(document.documentElement.dataset.activeView)){const title=el('occupation-result-title');title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'start',behavior:'instant'});}}
+    }finally{openingExample=false;if(pendingExample)drainExample();}
   }
   function translate(){
+    document.querySelectorAll('[data-preset-word]').forEach(x=>x.textContent=presetWords[lang==='zh'?'zh':'en'][x.dataset.presetWord]);
     el('occupation-panel').querySelectorAll('[data-occ-word]').forEach(x=>x.textContent=t(x.dataset.occWord));
     el('occupation-search').placeholder=t('searchHint');
     for(const id of ['occupation-status','occupation-export-status']){const key=el(id).dataset.message;if(key)status(id,key);}
     if(catalog){searchChoices();updateRegions();catalogRender();if(result)render();}
     enable();
   }
-  el('occupation-search').addEventListener('input',()=>{invalidate();searchChoices();enable();});
-  el('occupation-search-clear').addEventListener('click',()=>{el('occupation-search').value='';el('occupation-code').value='';invalidate();searchChoices();enable();el('occupation-search').focus();});
-  el('occupation-region').addEventListener('change',()=>{invalidate();updateRegions();enable();});
-  for(const id of ['occupation-code','occupation-peer'])el(id).addEventListener('change',()=>{invalidate();enable();});
+  el('occupation-search').addEventListener('input',()=>{pendingExample=false;invalidate();searchChoices();enable();});
+  el('occupation-search-clear').addEventListener('click',()=>{pendingExample=false;el('occupation-search').value='';el('occupation-code').value='';invalidate();searchChoices();enable();el('occupation-search').focus();});
+  el('occupation-region').addEventListener('change',()=>{pendingExample=false;invalidate();updateRegions();enable();});
+  for(const id of ['occupation-code','occupation-peer'])el(id).addEventListener('change',()=>{pendingExample=false;invalidate();enable();});
+  el('occupation-example-waikato-auckland').addEventListener('click',openExample);
   el('occupation-review').addEventListener('click',review);el('occupation-retry').addEventListener('click',initialize);
   el('occupation-export-profile').addEventListener('click',()=>download(false));el('occupation-export-compare').addEventListener('click',()=>download(true));
   new MutationObserver(translate).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});

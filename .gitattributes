@@ -1,2 +1,5 @@
 # Preserve verified upstream CSV bytes and SHA-256 on Windows as well as Linux.
 docs/reviewed-data/*.csv -text -diff
+
+# Preserve the exact app-exported public demo CSV (UTF-8 BOM and CRLF).
+docs/examples/occupation-2613-waikato-auckland.csv -text -diff
