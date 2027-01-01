@@ -1,0 +1,18 @@
+"""Actual operator CLI journey using a disposable copy of verified official DB."""
+import hashlib,json,tempfile,subprocess,sys,shutil
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1];DB=ROOT/'data/skillspulse.sqlite3';RAW=ROOT/'data/raw';checks=[]
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+with tempfile.TemporaryDirectory() as d:
+ p=Path(d);current=p/'active.sqlite3';candidate=p/'candidate.sqlite3';review=p/'review.json';backup=p/'prior.sqlite3';rollback_receipt=p/'rollback-review.json';displaced=p/'displaced.sqlite3';shutil.copy2(DB,current);original=sha(current)
+ def run(action,*args,expected=0):
+  r=subprocess.run([sys.executable,'-m','skillspulse.refresh',action,'--db',str(current),'--raw',str(RAW),*map(str,args)],cwd=ROOT,capture_output=True,text=True,timeout=120)
+  assert r.returncode==expected,(action,r.returncode,r.stderr[-400:]);return json.loads(r.stdout) if expected==0 else None
+ staged=run('stage','--candidate',candidate);candidate_sha=sha(candidate);assert staged['activated'] is False and sha(current)==original;checks.append('Actual stage created separate fully reconciled candidate; unchanged active file')
+ receipt=run('review','--candidate',candidate,'--review',review);assert receipt==json.loads(review.read_text()) and receipt['review']['allowed'] and not receipt['review']['diff']['logical_change'] and sha(current)==original;checks.append('Real review receipt verified full pinned sources and exact no-change diff')
+ run('activate','--candidate',candidate,'--backup',backup,expected=2);assert sha(current)==original and candidate.exists() and not backup.exists();checks.append('Direct CLI activate without receipt refused without write')
+ result=run('activate','--candidate',candidate,'--backup',backup,'--review',review);assert result['activated'] and sha(backup)==original and sha(current)==candidate_sha and not candidate.exists();checks.append('Explicit reviewed activation preserved exact previous SHA')
+ rb=run('review','--candidate',backup,'--purpose','rollback','--review',rollback_receipt);assert rb['review']['allowed'];result=run('rollback','--candidate',backup,'--backup',displaced,'--review',rollback_receipt);assert result['rolled_back'] and sha(current)==original and sha(backup)==original and sha(displaced)==candidate_sha;checks.append('Explicit reviewed rollback restored exact prior bytes and kept both source and displaced snapshots')
+ audit=run('check','--deep');assert audit['audit']['ok'] and audit['audit']['observations']==37081 and sum(r['observations'] for r in audit['reconciled'])==37081;checks.append('Restored active snapshot fully reconciled 37,081 official observations')
+ restored=sha(current);repair=p/'repair-prior.sqlite3';result=run('rebuild','--backup',repair);assert result['activated'] and sha(repair)==restored and sum(r['observations'] for r in result['reconciled'])==37081;checks.append('One-command rebuild allowed only exact logical no-change reviewed repair; prior bytes preserved')
+ out={'passed':len(checks),'checks':checks,'original_active_sha256':original,'candidate_sha256':candidate_sha,'preserved_previous_sha256':sha(backup),'preserved_displaced_sha256':sha(displaced),'restored_sha256':restored,'post_rebuild_active_sha256':sha(current),'repair_prior_sha256':sha(repair),'review_receipt_sha256':receipt['review_sha256'],'rollback_receipt_sha256':rb['review_sha256'],'environment':'actual isolated CLI commands on disposable reviewed official aggregate snapshot; no real application data touched'};print(json.dumps(out,indent=2));(ROOT/'artifacts/phase7-refresh-cli.json').write_text(json.dumps(out,indent=2))

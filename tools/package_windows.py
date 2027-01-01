@@ -1,6 +1,6 @@
 """Create an auditable offline Windows x64 portable staging folder, without compiling on Linux."""
 from __future__ import annotations
-import argparse,hashlib,json,shutil,stat,zipfile
+import argparse,hashlib,json,shutil,stat,zipfile,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 RUNTIME_URL='https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip'
@@ -12,6 +12,33 @@ def sha(path):
  with Path(path).open('rb') as f:
   for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
  return h.hexdigest()
+
+def copy_reviewed_data(source,dest):
+ # A release is never a directory copy of working data: exclude every operator backup,
+ # review receipt, unreviewed file, diagnostic and local workspace by positive allowlist.
+ if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
+ from skillspulse.quality import audit
+ from skillspulse.refresh import reviewed_parsers,deep_reconcile
+ from skillspulse.leases import FileLease,db_lease_path
+ source,dest=Path(source),Path(dest);db=source/'skillspulse.sqlite3';raw=source/'raw'
+ if dest.exists() or db.is_symlink() or raw.is_symlink() or not db.is_file() or not raw.is_dir():raise ValueError('reviewed source data/destination invalid')
+ with FileLease(db_lease_path(db)):
+  if any(Path(str(db)+suffix).exists() for suffix in ('-wal','-shm','-journal')):raise ValueError('close data writers before packaging')
+  result=audit(db,raw)
+  if not result['ok']:raise ValueError('supply only the reviewed statistics snapshot')
+  deep_reconcile(db,raw);before=sha(db);dest.mkdir();(dest/'raw').mkdir()
+  try:
+   shutil.copy2(db,dest/db.name)
+   for _,args in reviewed_parsers(raw):
+    f=Path(args[0])
+    if f.is_symlink() or not f.is_file():raise ValueError('invalid reviewed raw file')
+    shutil.copy2(f,dest/'raw'/f.name)
+   if sha(db)!=before or sha(dest/db.name)!=before:raise ValueError('database changed during packaging')
+   copied=audit(dest/db.name,dest/'raw')
+   if not copied['ok']:raise ValueError('copied snapshot raw verification failed')
+   deep_reconcile(dest/db.name,dest/'raw');return copied
+  except BaseException:
+   shutil.rmtree(dest);raise
 
 def package(runtime,output):
  runtime=Path(runtime).resolve();output=Path(output).resolve()
@@ -30,14 +57,15 @@ def package(runtime,output):
   # Isolated Python embedded paths; explicitly include only packaged app and no user site/pip.
   (runtime_dir/'python314._pth').write_bytes(b'python314.zip\r\n.\r\n..\\app\r\n# import site deliberately disabled\r\n')
   app=output/'app';app.mkdir()
-  for directory in ('skillspulse','static','docs','data'):
-   shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*','workspace-v1.json','workspaces-v2.json','workspace-v1.lock','workspaces-v2.lock','.skillspulse-workspace*.tmp'))
+  for directory in ('skillspulse','static','docs'):
+   shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*','workspace-v1.json','workspaces-v2.json','workspace-v1.lock','workspaces-v2.lock','.skillspulse-workspace*.tmp','source-check-v1.json','.skillspulse-source-check-*.tmp'))
+  copy_reviewed_data(ROOT/'data',app/'data')
   for file in ('README.md','GLOSSARY.md'):shutil.copy2(ROOT/file,app/file)
   shutil.copytree(ROOT/'tools/windows',output/'launcher')
   (output/'models'/'llama').mkdir(parents=True)
   (output/'README-FIRST.txt').write_text('SkillsPulse NZ Windows x64 portable staging folder\nBuild native launchers first with launcher/Build-Launchers.ps1 on Windows. Then double-click SkillsPulse.exe. Use Stop SkillsPulse.exe to stop the authenticated local service. No system Python, administrator, npm or paid API is needed. Optional AI requires separate verified downloads; see app/docs/WINDOWS-PORTABLE.md and app/docs/LOCAL-AI.md.\n请完整解压目录。此为 Windows 编译待验收包，编译完成后双击 SkillsPulse.exe；关闭服务请使用 Stop SkillsPulse.exe。AI 可选，不自动下载或收费。\n',encoding='utf-8-sig')
   manifest={p.relative_to(output).as_posix():{'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted(output.rglob('*')) if p.is_file()}
-  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase6','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
+  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase7','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
   return {'files':len(manifest),'bytes':sum(v['bytes'] for v in manifest.values()),'output':str(output)}
  except Exception:
   # Output was newly created for this operation; no pre-existing user directory is deleted.

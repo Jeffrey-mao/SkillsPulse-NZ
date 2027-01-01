@@ -1,4 +1,4 @@
-# SkillsPulse NZ | 新西兰就业数据分析 · Phase 6
+# SkillsPulse NZ | 新西兰就业数据分析 · Phase 7
 
 A local-first, bilingual labour market explorer with controlled statistical questions, cross-series benchmarks, evidence reports and optional authenticated local AI built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
 
@@ -45,6 +45,10 @@ Save exact published observations and like-for-like comparisons to a local board
 
 Named boards (12 max, 40 pinned items/board), explicit lossless read-only-preview migration from Phase5 v1, distinct user-controlled current board, per-board and all-board backups, source-linked CSV and offline printable HTML. Existing v1 kept byte-for-byte, no hidden migration; new state outside app folder. See [named workspace guide](docs/PHASE6-WORKSPACES.md), [isolated identity pilot](docs/PHASE6-IDENTITY-PILOT.md) and [Phase 6 verification](docs/PHASE6-VERIFICATION.md). The real hosted enterprise customer identity/service remains unimplemented.
 
+## Phase 7 data freshness and reviewed maintenance
+
+First-screen included vintage, explicit read-only official publication metadata checks, persisted status and safe diagnostics; no automatic live data import. Review exact candidate/current source and observation differences plus deterministic SHA receipt, then explicitly activate or rollback from a verified backup while preserving prior/displaced data. Review required at CLI/Python activation; no logical change only rebuild. See [data operations](docs/PHASE7-DATA-OPERATIONS.md), [Phase 7 verification](docs/PHASE7-VERIFICATION.md) and [isolated HTTP tenant pilot](docs/PHASE7-HTTP-TENANT-PILOT.md). Phase7 contains no new statistical releases. The separate real authenticated loopback HTTP experiment uses only synthetic identities; desktop and enterprise production remain separate.
+
 ## Test
 ```bash
 python -m unittest discover -s tests -v
@@ -57,6 +61,9 @@ python -m tests.browser_phase3
 python -m tests.browser_phase4
 python -m tests.browser_phase5
 python -m tests.browser_phase6
+python -m tests.browser_phase7
+python -m tests.refresh_cli_phase7
+python -m tests.benchmark_phase7
 python -m tests.benchmark_phase6
 python -m tests.benchmark_phase5
 python -m tests.benchmark_phase4
@@ -67,4 +74,4 @@ Set `SKILLSPULSE_CHROMIUM` to an existing Chrome/Chromium executable if desired.
 ## Source licences and engineering notes
 Original/derived public data credits, exact hashes, source scope and permissions are detailed in [DATA-DICTIONARY](docs/DATA-DICTIONARY.md), [glossary](GLOSSARY.md), [ADR](docs/adr/0001-statistical-series-before-ai.md) and [tools workflow](docs/TOOLS-AND-PHASE1.md). Code remains a local private working project; data source licences apply to data, not automatically to the software. The official government marks/graphics are not used.
 
-Phase 1, Phase 2, Phase 3, Phase 4 and corrected Phase 5 are preserved with Git history; this phase is an incremental descendant. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
+Phase 1, Phase 2, Phase 3, Phase 4, corrected Phase 5 and Phase 6 are preserved with Git history; this phase is an incremental descendant. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.

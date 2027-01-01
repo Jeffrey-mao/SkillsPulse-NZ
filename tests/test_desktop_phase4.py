@@ -42,9 +42,9 @@ class DesktopFlow(unittest.TestCase):
   self.assertTrue(port_retryable(e,8765,'nt'));self.assertFalse(port_retryable(e,0,'nt'));self.assertFalse(port_retryable(e,8765,'posix'));e.winerror=5;self.assertFalse(port_retryable(e,8765,'nt'));self.assertTrue(port_retryable(OSError(errno.EADDRINUSE,'occupied'),8765,'posix'))
  def test_running_server_prevents_activation(self):
   with tempfile.TemporaryDirectory() as d:
-   p=Path(d);db=p/'old.sqlite3';candidate=p/'candidate.sqlite3';backup=p/'backup.sqlite3';shutil.copy(DB,db);shutil.copy(DB,candidate);s=create_server(db,port=0)
+   p=Path(d);db=p/'old.sqlite3';candidate=p/'candidate.sqlite3';backup=p/'backup.sqlite3';shutil.copy(DB,db);shutil.copy(DB,candidate);from skillspulse.review import prepare_review;receipt=prepare_review(db,candidate,RAW,'activate');s=create_server(db,port=0)
    try:
-    with self.assertRaises(LeaseBusy):activate(db,candidate,RAW,backup)
+    with self.assertRaises(LeaseBusy):activate(db,candidate,RAW,backup,receipt)
     self.assertFalse(backup.exists());self.assertTrue(candidate.exists());self.assertTrue(audit(db)['ok'])
    finally:s.server_close()
  def test_bounded_server_sheds_slow_connection_and_recovers(self):

@@ -14,3 +14,7 @@ workspace-v1.lock
 workspaces-v2.json
 workspaces-v2.lock
 .skillspulse-workspaces-*.tmp
+
+source-check-v1.json
+source-check-v1.lock
+.skillspulse-source-check-*.tmp

@@ -1,6 +1,6 @@
 """Prepare and activate a reviewed snapshot, never auto-import unreviewed releases."""
 from __future__ import annotations
-import argparse,datetime,json,os,shutil,sqlite3,secrets
+import argparse,datetime,json,sqlite3,secrets
 from pathlib import Path
 from .import_data import ROOT,parse_stats,parse_mbie_snapshot,parse_figure,FIGURE_TABLES,fetch_pinned,STATS_URL,STATS_HASH,install_reviewed_small_sources
 from .lms import LMS_URL,LMS_HASH,LMS_FILENAME,parse_lms
@@ -8,7 +8,7 @@ from .db import import_release,connect,list_releases
 from .quality import audit
 from .leases import FileLease,db_lease_path
 from .discovery import probe_due
-from contextlib import closing,ExitStack
+from contextlib import closing
 
 # Official release calendars checked 2027-01-01. These are reminders, not evidence of publication.
 NEXT_RELEASES=[
@@ -64,30 +64,11 @@ def stage(db,candidate,raw,download=False):
         if created and candidate.exists():candidate.unlink()
         raise
 
-def activate(db,candidate,raw,backup):
-    db,candidate,raw,backup=map(lambda x:Path(x).resolve(),(db,candidate,raw,backup))
-    if db==candidate:raise ValueError('current and candidate must be distinct')
-    # The same local per-user OS lease is held by the app for its server lifetime.
-    # Refuse activation rather than race a live server, candidate reader or concurrent installer.
-    with ExitStack() as stack:
-        for lock_path in sorted({db_lease_path(db),db_lease_path(candidate)},key=str):stack.enter_context(FileLease(lock_path))
-        return _activate(db,candidate,raw,backup)
-
-def _activate(db,candidate,raw,backup):
-    if len({db,candidate,backup})!=3 or backup.exists() or not db.is_file() or not candidate.is_file():raise ValueError('existing current + candidate and new backup must be distinct')
-    if candidate.parent!=db.parent:raise ValueError('candidate must be in the DB directory for an atomic replace')
-    result=audit(candidate,raw)
-    if not result['ok']:raise ValueError('candidate integrity/provenance failed')
-    current=audit(db)
-    before={x['release_id'] for x in current['releases']};after={x['release_id'] for x in result['releases']}
-    if not before<=after or result['observations']<current['observations']:raise ValueError('candidate would discard published history')
-    deep_reconcile(candidate,raw)
-    # Operator must stop all writers; application is read-only. Refuse active journal sidecars.
-    if any(Path(str(p)+suffix).exists() for p in (db,candidate) for suffix in ('-wal','-shm','-journal')):raise ValueError('close all database writers before activation')
-    with backup.open('xb') as b,db.open('rb') as f:shutil.copyfileobj(f,b);b.flush();os.fsync(b.fileno())
-    with candidate.open('r+b') as f:os.fsync(f.fileno())
-    os.replace(candidate,db)
-    return {'activated':True,'backup':str(backup),'audit':result}
+def activate(db,candidate,raw,backup,receipt=None):
+    """Explicit reviewed activation. The old no-receipt entry is no longer allowed."""
+    if receipt is None:raise ValueError('unchanged explicit review receipt required')
+    from .review import activate_reviewed
+    return activate_reviewed(db,candidate,raw,backup,receipt)
 
 def rebuild(db,raw,backup,download=False):
     db,raw,backup=map(lambda x:Path(x).resolve(),(db,raw,backup))
@@ -96,17 +77,31 @@ def rebuild(db,raw,backup,download=False):
     candidate=db.with_name(db.stem+'.candidate-'+secrets.token_hex(8)+'.sqlite3')
     staged=stage(db,candidate,raw,download)
     # On activation failure retain candidate and existing DB for safe diagnosis.
-    result=activate(db,candidate,raw,backup);return result|{'reconciled':staged['reconciled']}
+    from .review import prepare_review,activate_reviewed
+    receipt=prepare_review(db,candidate,raw,'activate')
+    if not receipt['review']['allowed'] or receipt['review']['diff']['logical_change']:raise ValueError('rebuild would change reviewed source state; candidate retained for explicit review/activation')
+    result=activate_reviewed(db,candidate,raw,backup,receipt);return result|{'reconciled':staged['reconciled']}
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['check','discover','stage','activate','rebuild']);p.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');p.add_argument('--raw',type=Path,default=ROOT/'data/raw');p.add_argument('--candidate',type=Path);p.add_argument('--backup',type=Path);p.add_argument('--download-reviewed',action='store_true');p.add_argument('--as-of',type=datetime.date.fromisoformat,help='explicit calendar date, not evidence of publication');p.add_argument('--deep',action='store_true',help='fully reconcile every reviewed source observation in check mode');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['check','discover','stage','review','activate','rollback','rebuild']);p.add_argument('--db',type=Path,default=ROOT/'data/skillspulse.sqlite3');p.add_argument('--raw',type=Path,default=ROOT/'data/raw');p.add_argument('--candidate',type=Path);p.add_argument('--backup',type=Path);p.add_argument('--review',type=Path,help='new review output or existing unchanged approval receipt');p.add_argument('--purpose',choices=['activate','rollback'],default='activate',help='review purpose only');p.add_argument('--download-reviewed',action='store_true');p.add_argument('--as-of',type=datetime.date.fromisoformat,help='explicit calendar date, not evidence of publication');p.add_argument('--deep',action='store_true',help='fully reconcile every reviewed source observation in check mode');p.add_argument('--reviewed-subset',action='store_true',help='explicitly check a restored older reviewed subset, never a new release');a=p.parse_args()
+    if a.reviewed_subset and not (a.action=='check' and a.deep):p.error('--reviewed-subset requires check --deep')
     if a.action=='check':
         result={'audit':audit(a.db,a.raw),'release_calendar':schedule(a.as_of)};ok=result['audit']['ok']
-        if ok and a.deep:result['reconciled']=deep_reconcile(a.db,a.raw)
+        if ok and a.deep:
+            if a.reviewed_subset:
+                from .review import reconcile_known_subset
+                result['reconciled']=reconcile_known_subset(a.db,a.raw);result['scope']='explicit reviewed subset only; not full current source catalog'
+            else:result['reconciled']=deep_reconcile(a.db,a.raw);result['scope']='full current pinned source catalog'
     elif a.action=='discover':result={'as_of':str(a.as_of or datetime.date.today()),'checked':probe_due(schedule(a.as_of)),'note':'Read-only metadata candidates only; no new bytes imported or activated.'};ok=True
     elif a.action=='rebuild' and a.backup:result=rebuild(a.db,a.raw,a.backup,a.download_reviewed);ok=True
     elif a.action=='stage' and a.candidate:result=stage(a.db,a.candidate,a.raw,a.download_reviewed);ok=True
-    elif a.action=='activate' and a.candidate and a.backup:result=activate(a.db,a.candidate,a.raw,a.backup);ok=True
-    else:p.error('stage needs --candidate; activate needs --candidate and --backup; rebuild needs --backup')
+    elif a.action=='review' and a.candidate:
+        from .review import prepare_review,write_review
+        result=prepare_review(a.db,a.candidate,a.raw,a.purpose);ok=result['review']['allowed']
+        if a.review:write_review(a.review,result)
+    elif a.action in {'activate','rollback'} and a.candidate and a.backup and a.review:
+        from .review import activate_reviewed,rollback_reviewed,read_review
+        operation=activate_reviewed if a.action=='activate' else rollback_reviewed;result=operation(a.db,a.candidate,a.raw,a.backup,read_review(a.review));ok=True
+    else:p.error('stage needs --candidate; review needs --candidate (optional --review output); activate/rollback require --candidate, --backup, and unchanged --review; rebuild needs --backup')
     print(json.dumps(result,ensure_ascii=False,indent=2));raise SystemExit(0 if ok else 1)
 if __name__=='__main__':main()
