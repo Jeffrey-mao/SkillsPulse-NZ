@@ -19,9 +19,9 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.17
+### Latest release — 0.18
 
-Improves the saved evidence handoff to a colleague: Workspace cards distinguish verified references, unavailable published cells and unresolved references, with source and period visible. Selected-workspace CSV preserves each original series ID, source locator and coverage state. Printable briefs open with a source-linked evidence overview and retain exact reference registers. View filters and sorting do not change the saved/exported order. [First-use workflow guide](docs/USER-WORKFLOW.md).
+Clarifies returning threshold review: local review time is separate from each source publication, loading or unavailable states withhold old results, and a new baseline requires re-entering the threshold. Saved rules are shared across local workspaces; each verified point shows its exact quarter and measurement with a direct official-source link. [First-use workflow guide](docs/USER-WORKFLOW.md).
 
 ## Get started
 
@@ -76,7 +76,7 @@ Private preferences, decision workspaces, watches, local backups and optional mo
 - [Indicator discovery](docs/PHASE10-INDICATOR-DISCOVERY.md)
 - [Combined backup & recovery](docs/PHASE10-COMBINED-RECOVERY.md)
 - [Local threshold watch workflow](docs/PHASE9-WATCH.md)
-- [Latest verification and technical limitations](docs/PHASE17-VERIFICATION.md)
+- [Latest verification and technical limitations](docs/PHASE18-VERIFICATION.md)
 
 Historical engineering records and version tags are preserved in Git. The application is tested in isolated local profiles; enterprise customer identity, infrastructure and production deployment require separate controlled validation.
 

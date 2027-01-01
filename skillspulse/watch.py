@@ -121,10 +121,11 @@ class WatchCatalog:
    if not integer(revision) or view['revision']!=revision or not isinstance(digest,str) or not HASH.fullmatch(digest) or not hmac.compare_digest(digest,view['display_digest']):raise WorkspaceConflict('watch evidence changed; refresh before export')
    lines=['# SkillsPulse NZ — Reviewed threshold brief','',view['scope'],f"Revision: {revision}",f"Display evidence SHA-256: {digest}",'Threshold crossing describes the baseline versus latest reviewed observation, not intervening periods or a forecast. Conditions already met at baseline do not constitute a new crossing.','']
    for w in view['watches']:
-    r,e=w['rule'],w['evaluation'];lines.extend([f"## {w['id']}",f"Rule: {r['operator']} {r['threshold']}",f"Status: {e['state']}",f"Baseline reference SHA-256: {r['baseline_digest']}"])
+    r,e=w['rule'],w['evaluation'];lines.extend([f"## {w['id']}",f"Rule: {r['operator']} {r['threshold']} (original source units)",f"Status: {e['state']}",f"Rule created UTC: {r['created_at']}",f"Exact baseline release: {r['ref']['release']} · series: {r['ref']['series'][0]} · quarter: {r['ref']['period']}",f"Baseline reference SHA-256: {r['baseline_digest']}"])
     for name in ('baseline','latest'):
      point=e[name]
      if not point:lines.append(f"{name}: unavailable");continue
-     lines.extend([f"{name}: {esc_md(point['label'])} · {point['period']} · {point['value'] if point['value'] is not None else 'Unavailable'} {esc_md(point['unit'])} · {esc_md(point['status'])}",f"Published: {point['published']} · release: {point['release']}",f"Official source: {point['source_title']} · {point['source_url']}",f"Licence: {point['licence_url']}",esc_md(point['attribution']),f"Source SHA-256: {point['source_sha256']}",f"Evidence SHA-256: {point['evidence_sha256']}"])
+     lines.extend([f"{name}: {esc_md(point['label'])} · {point['period']} · {point['value'] if point['value'] is not None else 'Unavailable'} {esc_md(point['unit'])} · {esc_md(point['status'])}",f"Measurement: {esc_md(point['metric'])} · {esc_md(point['adjustment'])} · {esc_md(point['unit'])}",f"Published: {point['published']} · release: {point['release']}",esc_md(point['warning_en']),f"Official source: {point['source_title']} · {point['source_url']}",f"Licence: {point['licence_url']}",esc_md(point['attribution']),f"Source SHA-256: {point['source_sha256']}",f"Evidence SHA-256: {point['evidence_sha256']}"])
+    if e['state']=='no_newer':lines.append('No later comparable quarter is included in this local snapshot; this does not establish that the publisher has not released newer data.')
     lines.append('')
    return ('\n'.join(lines)+'\n').encode('utf-8')

@@ -26,3 +26,7 @@ SkillsPulse NZ runs on your computer. No model, account or paid service is requi
 If a request fails, the relevant loading/error message and retry control remain visible. Previous unverified figures and export controls are not left attached to a changed question or unsuccessful result. A temporary failure is not evidence of absent data. An unsupported question, suppressed cell, missing scope and network failure are different situations; never substitute one for another or interpret missing as zero.
 
 The [demonstration result](examples/README.md) contains a public-only actual screenshot, exact CSV and offline sample report for the historical occupation workflow.
+
+### Returning to threshold watches
+
+Open **Watch** and review saved rules and the current-session local review time separately from each point’s quarter and official publication date. Existing rules apply across all your local workspaces; the current workspace controls only the baseline picker. Review latest approved snapshot reads the installed data, not publishers. If a review fails, old numerical results are withheld until retry; use **Data trust** to review planned releases and explicit update procedures. Changing a baseline clears the previously entered threshold, so review the new unit and re-enter the intended level. An unchanged or missing later quarter is not a newly arrived alert.
