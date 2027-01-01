@@ -157,3 +157,8 @@ html[data-active-view]:not([data-active-view=overview]):not([data-active-view=al
 #insight-box[data-state="failed"]{background:#fff7e7;border-color:#d4ba81}
 #insight-box[data-state="failed"] strong,#insight-box[data-state="failed"] p{color:#674b1b}
 @media(max-width:800px){.ask-panel,#ask-title,#ask-result{scroll-margin-top:140px}}
+
+/* Exact source precision must not visually merge the two full-series headline metrics. */
+.analyst-workspace .chart-panel .key-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.analyst-workspace .chart-panel .key-values strong{overflow-wrap:anywhere}
+@media(max-width:600px){.analyst-workspace .chart-panel .key-values{grid-template-columns:1fr;gap:12px}}

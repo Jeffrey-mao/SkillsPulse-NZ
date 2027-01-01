@@ -174,6 +174,12 @@ def trend_window_html(db,release,series,start,end):
         parts.append(f'<tr><th scope="row">{h(o["period"])}</th><td{cell}>{h(shown)}</td><td>{h(o["status"] or "Not supplied")}</td><td>{h(o["raw"] if o["raw"] is not None else "Not supplied")}</td></tr>')
     parts.append(f'</tbody></table><p class="meta">{h(status_note)}</p></section><section aria-labelledby="source-title" class="source"><h2 id="source-title">Publication, provenance and licence</h2>')
     for title,key in (('Publisher','publisher'),('Publication','release_title'),('Published','published'),('Release ID','release_id'),('Official source URL','source_url'),('Source SHA-256','source_sha256'),('Licence','licence'),('Attribution','attribution'),('Window SHA-256','window_sha256'),('Verification','verification')):
-        v=h(data[key]);parts.append(f'<p><strong>{h(title)}:</strong> <span class="{"hash" if key.endswith("sha256") else "meta"}">{v}</span></p>')
+        v=h(data[key])
+        if key in {'source_url','licence'}:
+            from urllib.parse import urlsplit
+            try:
+                u=urlsplit(str(data[key]));v=f'<a href="{v}" target="_blank" rel="noopener noreferrer">{v}</a>' if u.scheme=='https' and u.hostname and not u.username and not u.password else v
+            except ValueError:pass
+        parts.append(f'<p><strong>{h(title)}:</strong> <span class="{"hash" if key.endswith("sha256") else "meta"}">{v}</span></p>')
     parts.append('<p class="meta">The range receipt identifies the server-recomputed official observations, series metadata and source vintage; it is not a signature or a guarantee of present-day accuracy. No saved workspace data, questions or AI output are included. Independent statistical evidence, no publisher endorsement.</p></section></main><footer>Print using the browser Print command or Save as PDF. Standalone local report, no external resources. <span lang="zh-CN">未发布及缺失数据不作插值；本报告不是预测。</span></footer></body></html>')
     return ''.join(parts).encode('utf-8')
