@@ -1,4 +1,8 @@
-# SkillsPulse NZ | 新西兰就业数据分析 · Phase 7
+# SkillsPulse NZ | 新西兰就业数据分析 · Phase 8
+
+Windows: stop the main program using **Stop SkillsPulse.exe**, then open **SkillsPulse Maintenance.exe**. The independent, authenticated local console reviews pinned snapshots without automatic downloads or activation. A saved exact receipt and explicit typed confirmation are required; backups are retained, and the existing main application can continue independently after maintenance closes. See [maintenance operator guide](docs/PHASE8-MAINTENANCE.md) and [verification](docs/PHASE8-VERIFICATION.md).
+
+## Product overview
 
 A local-first, bilingual labour market explorer with controlled statistical questions, cross-series benchmarks, evidence reports and optional authenticated local AI built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
 

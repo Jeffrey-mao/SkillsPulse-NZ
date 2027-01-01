@@ -1,4 +1,4 @@
-"""Phase7, actual loopback HTTP authorization experiment, never a product API.
+"""Phase7/8, actual loopback HTTP authorization and metrics experiment, never a product API.
 
 No CLI/listener is started by import. The context manager binds one ephemeral local
 IPv4 socket for synthetic tests. No real identities, credentials, or data permitted.
@@ -10,13 +10,16 @@ import json
 import re
 import socket
 from socketserver import TCPServer
-from threading import Thread
+from threading import Lock, Thread
+from time import perf_counter_ns
 
 from experiments.identity_harness import (
     AuthenticationDenied, AuthorizationDenied, BoardView, PilotGateway,
 )
 
 MAX_BODY_BYTES = 4096
+MAX_TARGET_BYTES = 512
+MAX_TELEMETRY_COUNT = (1 << 63) - 1
 _MAX_HEADER_BYTES = 16384
 _ID = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"
 _ROUTE = re.compile(
@@ -40,6 +43,90 @@ _ERROR_MESSAGES = {
     501: "Method not implemented",
     505: "HTTP version not supported",
 }
+
+
+# All metrics dimensions are static, low-cardinality, aggregate-only labels.
+# Never use an HTTP request target, method, tenant, subject, credential, board,
+# title, header, response body, exception text, or client address as a label.
+_STATUS_OUTCOMES = {
+    200: "ok",
+    201: "created",
+    400: "invalid_request",
+    401: "authentication_denied",
+    403: "authorization_denied",
+    404: "route_not_found",
+    405: "method_not_allowed",
+    408: "request_timeout",
+    413: "body_limit",
+    414: "target_limit",
+    415: "unsupported_content_type",
+    417: "expectation_denied",
+    431: "header_limit",
+    500: "operation_unavailable",
+    501: "method_not_implemented",
+    505: "unsupported_http_version",
+}
+_FAILURE_OUTCOMES = ("no_response", "transport_error", "handler_failure")
+_LATENCY_BUCKETS = (
+    ("0_to_1ms", 1_000_000), ("1_to_5ms", 5_000_000),
+    ("5_to_25ms", 25_000_000), ("25_to_100ms", 100_000_000),
+    ("100_to_500ms", 500_000_000), ("500_to_2000ms", 2_000_000_000),
+    ("over_2000ms", None),
+)
+
+
+class PilotTelemetry:
+    """Disposable in-process aggregate observation; not an HTTP feature or audit trail.
+
+    Counts completed connection-handler attempts once, including abandoned ones.
+    Status counts describe responses written by the handler, not client receipt.
+    Snapshot is detached; no per-request record, exact latency, or wall time.
+    """
+    def __init__(self):
+        self._lock = Lock()
+        self._handled_connections = 0
+        self._saturated = False
+        self._statuses = {str(status): 0 for status in _STATUS_OUTCOMES}
+        self._outcomes = {label: 0 for label in (*_STATUS_OUTCOMES.values(), *_FAILURE_OUTCOMES)}
+        self._latency = {label: 0 for label, _ in _LATENCY_BUCKETS}
+
+    def _increment(self, counters, label):
+        if counters[label] < MAX_TELEMETRY_COUNT:
+            counters[label] += 1
+        else:
+            self._saturated = True
+
+    def _record(self, status, failure, duration_ns):
+        # Normalize unexpected internal states to fixed labels, without retaining
+        # any unexpected raw value. Failure outcomes have no HTTP status count.
+        if failure in _FAILURE_OUTCOMES:
+            outcome, status = failure, None
+        elif status in _STATUS_OUTCOMES:
+            outcome = _STATUS_OUTCOMES[status]
+        else:
+            outcome, status = "no_response", None
+        bucket = next(label for label, limit in _LATENCY_BUCKETS
+                      if limit is None or duration_ns <= limit)
+        with self._lock:
+            if self._handled_connections < MAX_TELEMETRY_COUNT:
+                self._handled_connections += 1
+            else:
+                self._saturated = True
+            self._increment(self._outcomes, outcome)
+            self._increment(self._latency, bucket)
+            if status is not None:
+                self._increment(self._statuses, str(status))
+
+    def snapshot(self):
+        with self._lock:
+            return {
+                "schema_version": 1,
+                "handled_connections": self._handled_connections,
+                "saturated": self._saturated,
+                "statuses": self._statuses.copy(),
+                "outcomes": self._outcomes.copy(),
+                "latency_ms_buckets": self._latency.copy(),
+            }
 
 
 class _BadRequest(Exception):
@@ -88,6 +175,25 @@ class _Handler(BaseHTTPRequestHandler):
     server_version = "SyntheticPilot"
     sys_version = ""
 
+    def handle_one_request(self):
+        # The base parser may return without dispatch for EOF, parser timeout,
+        # or pre-routing errors. Observe the whole accepted connection exactly once.
+        started = perf_counter_ns()
+        self._observed_status = None
+        self._observed_failure = None
+        try:
+            super().handle_one_request()
+        except (OSError, TimeoutError):
+            self._observed_failure = "transport_error"
+            raise
+        except Exception:
+            self._observed_failure = "handler_failure"
+            raise
+        finally:
+            self.close_connection = True
+            self.server.telemetry._record(self._observed_status, self._observed_failure,
+                                          perf_counter_ns() - started)
+
     def version_string(self):
         return "SyntheticPilot"
 
@@ -115,18 +221,24 @@ class _Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         body = json.dumps(content, ensure_ascii=False, allow_nan=False,
                           separators=(",", ":")).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Connection", "close")
-        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-        for key, value in extra:
-            self.send_header(key, value)
-        self.end_headers()
-        if getattr(self, "command", None) != "HEAD":
-            self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+            for key, value in extra:
+                self.send_header(key, value)
+            self.end_headers()
+            if getattr(self, "command", None) != "HEAD":
+                self.wfile.write(body)
+        except (OSError, TimeoutError):
+            self._observed_failure = "transport_error"
+            raise
+        else:
+            self._observed_status = status
 
     def _error(self, status, extra=()):
         if status == 401:
@@ -172,6 +284,8 @@ class _Handler(BaseHTTPRequestHandler):
         # ensure the raw origin-form target matches exactly, no percent-decoding,
         # absolute-form URI, query/fragment, slash alias, or dot-path traversal.
         request = self.requestline.split(" ")
+        if len(request) == 3 and len(request[1]) > MAX_TARGET_BYTES:
+            raise _BadRequest(414)
         if (len(request) != 3 or request[0] != self.command or request[1] != self.path
                 or request[2] != self.request_version or not self.path.isascii()):
             raise _BadRequest(404)
@@ -278,6 +392,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             # No mutation retry and no sensitive exception logging.
+            self._observed_failure = "transport_error"
             return
         except Exception:
             self._error(500)
@@ -294,18 +409,30 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def running_pilot(gateway):
-    """Run a disposable synthetic HTTP fixture on 127.0.0.1:0; stop on exit."""
+def observed_pilot(gateway):
+    """Disposable loopback fixture plus in-process-only aggregate snapshot capability.
+
+    Metrics are not an HTTP resource or a customer-visible diagnostics feature.
+    Each invocation starts with fresh counters and exposes them only to its caller.
+    """
     if not isinstance(gateway, PilotGateway):
         raise ValueError("The synthetic PilotGateway is required")
     with _LoopbackServer(("127.0.0.1", 0), _Handler) as server:
         server.gateway = gateway
+        server.telemetry = PilotTelemetry()
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         thread.start()
         try:
-            yield server.server_address
+            yield (*server.server_address, server.telemetry)
         finally:
             server.shutdown()
             thread.join(timeout=3.0)
             if thread.is_alive():
                 raise RuntimeError("Synthetic pilot cleanup failed")
+
+
+@contextmanager
+def running_pilot(gateway):
+    """Retain the Phase7 synthetic localhost fixture contract; stop on exit."""
+    with observed_pilot(gateway) as (host, port, _telemetry):
+        yield host, port

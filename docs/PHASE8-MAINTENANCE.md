@@ -1,0 +1,21 @@
+# Visual data maintenance / 数据安全维护
+
+This is an independent, authenticated, local-only operator entry point for the exact packaged official database. It is not a public service, enterprise tenant management UI, live-data importer, or administrator installer.
+
+## Windows
+
+1. Finish work and double-click **Stop SkillsPulse.exe**. The maintenance console can detect the exact target's operating-system lease but will never stop or kill another process.
+2. Double-click **SkillsPulse Maintenance.exe** in the complete installed directory. Its separate loopback browser page shows the active database SHA and official release calendar; switch English/中文 if preferred.
+3. Choose **Stage verified snapshot**. It reconstructs only the existing reviewed pinned releases using packaged raw files. It neither downloads a new source nor changes the active database. January 2027 planned releases are displayed as planned, never asserted as published.
+4. Choose the candidate and **Review candidate**. The actual review checks every official observation, compares the exact release, history and metadata, distinguishes incompatible measurements and missing values, and produces an exact SHA receipt. Download the complete JSON if you need it for the decision record.
+5. Check the acknowledgement and type **ACTIVATE** (English uppercase, even in Chinese UI). The backend requires the same reviewed candidate, digest and typed approval. It recomputes the receipt under both snapshot leases, preserves the old database to a new uniquely named backup, and only then switches. Cancel invalidates this session's pending approval. Restarting the console requires re-review; old receipts are not approval tokens.
+6. To recover, select a previous managed backup, choose **Review rollback**, inspect any warning and type **ROLLBACK** only if appropriate. The chosen backup remains intact, and the displaced active database is preserved. If the current file is unreadable, no numerical change is claimed; an explicitly reviewed known-good pinned backup is the only supported operation.
+7. Use **Close maintenance console**; reopen the main application. If you simply close a tab, the maintenance process may remain running; use its authenticated quit button. No existing workspaces, recordings, other apps or non-target databases are touched.
+
+## Scope and safeguards
+
+The console holds an independent local maintenance lease. Main database lease checks are authoritative under operations, so another main instance that starts after a status read still blocks review/activation. Host, bearer token and same-origin POST checks reject other websites. Token from initial URL fragment is immediately removed from the URL; it is scoped to the local browser tab and is cleared on quit. No remote host binding, URL download, arbitrary paths, public endpoint, shell execution or model is used. Review and backup files live beside or in a named maintenance directory next to the fixed target database, not in the user workspace or distributed release. The console deliberately retains all backups and review receipts; the operator must use documented offline file management if the 40 snapshot / 160 receipt bound is reached. Before archiving or moving a snapshot, close the console and main app and verify its SHA; do not remove the active database or the current recovery backup. The Windows build's positive reviewed data allowlist excludes all such operational artifacts.
+
+No new official releases were available within the reviewed calendar at Phase 8 testing. To adopt a genuinely new release, a developer must verify the source, licence, pinned parser and raw bytes using the [Phase 7 operations guide](PHASE7-DATA-OPERATIONS.md), produce a fully reconciled candidate, then independently review and explicitly activate. The console does not pretend to bypass this approval.
+
+For Linux local development (not required for Windows) use `python -m skillspulse.maintenance` with optional explicitly selected `--db` and `--raw` filesystem paths. Native Windows launchers only select the packaged database and raw inputs. `--no-browser` is a test/developer switch requiring a protected per-user temporary local session file. No real customer or production authentication is claimed.

@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Local evidence-based New Zealand labour market explorer")]
 [assembly: AssemblyCompany("SkillsPulse NZ")]
 [assembly: AssemblyProduct("SkillsPulse NZ")]
-[assembly: AssemblyVersion("0.4.0.0")]
-[assembly: AssemblyFileVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.8.0.0")]
+[assembly: AssemblyFileVersion("0.8.0.0")]
 
 internal static class Launcher {
     // No shell execution or arbitrary input: only the packaged Python executable and known operations.
@@ -21,7 +21,9 @@ internal static class Launcher {
             string app = Path.Combine(root, "app");
             if (!File.Exists(python) || !Directory.Exists(Path.Combine(app, "skillspulse")) || !File.Exists(Path.Combine(app,"data","skillspulse.sqlite3")))
                 throw new InvalidOperationException("程序文件不完整。请完整解压文件夹。\r\nExtract the entire portable folder, not just the EXE.");
-#if STOPPER
+#if MAINTENANCE
+            string operation = "maintenance";
+#elif STOPPER
             string operation = "stop";
 #elif AI
             string operation = "start";
@@ -31,12 +33,16 @@ internal static class Launcher {
             bool silent = false;
             foreach (string arg in args) {
                 if (arg == "--no-browser") silent = true;
-#if !STOPPER && !AI
+#if !STOPPER && !AI && !MAINTENANCE
                 else if (arg == "--status") operation = "status";
 #endif
                 else throw new InvalidOperationException("Unsupported launcher argument.");
             }
+            #if MAINTENANCE
+            string command = "-B -m skillspulse.maintenance" + (silent ? " --no-browser" : "");
+#else
             string command = "-B -m skillspulse.desktop " + operation + (silent ? " --no-browser" : "");
+#endif
 #if AI
             command += " --ai --runtime " + Quote(Path.Combine(root,"models","llama","llama-server.exe")) + " --weights " + Quote(Path.Combine(root,"models","qwen2.5-0.5b-instruct-q4_k_m.gguf"));
 #endif

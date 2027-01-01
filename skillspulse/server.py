@@ -6,7 +6,7 @@ from pathlib import Path
 from .query_cache import list_releases,catalog,trend,snapshot_signature,SnapshotChanged
 from .questions import answer,make_report
 from .insights import LocalModel,insight,strict_json
-from .compare import compare
+from .compare import compare,comparison_csv
 from .quality import audit
 from .refresh import schedule
 from .overview import overview
@@ -93,7 +93,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     freshness=SourceFreshness(freshness_path,changed,freshness_clock,freshness_reader)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.7'
+        server_version='SkillsPulse/0.8'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -130,7 +130,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.7','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.8','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -146,7 +146,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.7','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.8','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
                 if path in {'/api/workspace','/api/workspace/export'}:
                     if path=='/api/workspace':
@@ -159,7 +159,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     quality=memo_public('quality',lambda:audit(db_path))
                     if path=='/api/freshness':return self.data(freshness.view(quality))
-                    result=diagnostics_export('0.7',quality,freshness,self.server.diagnostics())
+                    result=diagnostics_export('0.8',quality,freshness,self.server.diagnostics())
                     return self.send_content(200,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2).encode(),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-safe-diagnostics.json"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
@@ -174,13 +174,14 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     return self.data(memo_public('quality',lambda:audit(db_path)))
                 if path in {'/api/compare','/api/compare-csv'}:
-                    if set(params) not in ({'release','series'},{'release','series','period'}):raise ValueError('release and series required')
-                    result=compare(db_path,params['release'][0],params['series'][0].split(','),params.get('period',[None])[0] or None)
-                    if path=='/api/compare':return self.data(decorate(result))
-                    buf=io.StringIO(newline='');writer=csv.writer(buf);writer.writerow(['release','series','scope','period','value','unit','metric','adjustment','status','source_url','source_sha256','licence','attribution'])
-                    for row in result['rows']:
-                        r=result['release'];writer.writerow([r['title'],row['id'],row['label'],result['period'],row['value'] if row['value'] is not None else '',result['unit'],result['metric'],result['adjustment'],row['status'],r['source_url'],r['sha256'],r['licence_url'],r['attribution']])
-                    return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-comparison.csv"'})
+                    allowed=({'release','series'},{'release','series','period'})
+                    if path=='/api/compare-csv':allowed+=({'release','series','period','digest'},)
+                    if set(params) not in allowed or 'digest' in params and not params['period'][0]:raise ValueError('release and series required; verified export also requires the resolved quarter')
+                    result=decorate(compare(db_path,params['release'][0],params['series'][0].split(','),params.get('period',[None])[0] or None))
+                    if path=='/api/compare':return self.data(result)
+                    expected=params.get('digest',[None])[0]
+                    if expected is not None and (not re.fullmatch(r'[a-f0-9]{64}',expected) or not hmac.compare_digest(expected,result['evidence_digest'])):return self.data({'error':'comparison displayed evidence changed; rerun comparison'},409)
+                    return self.send_content(200,comparison_csv(result,expected is not None),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-comparison.csv"'})
                 if path=='/api/releases':
                     if params:raise ValueError('unexpected parameter')
                     return self.data(list_releases(db_path))
