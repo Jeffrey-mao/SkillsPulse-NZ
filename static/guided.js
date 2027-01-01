@@ -87,7 +87,7 @@
       // Favor current Stats NZ data; no implied equivalence with MBIE job ad groups.
       const rank=x=>x.release.dataset==='stats-bed'&&x.entries[0].metric==='Filled jobs'&&x.entries[0].adjustment==='Actual'?0:x.release.dataset==='stats-lms'?1:x.release.dataset==='stats-bed'?2:3;
       sets=[...mapped.values()].filter(x=>x.entries.length).sort((a,b)=>rank(a)-rank(b)||measureLabel(a).localeCompare(measureLabel(b)));
-      for(const x of sets)x.entries.sort((a,b)=>discoveryPrincipal(a).localeCompare(discoveryPrincipal(b)));
+      for(const x of sets){x.compareOrder=x.entries.map(e=>e.id);x.entries.sort((a,b)=>discoveryPrincipal(a).localeCompare(discoveryPrincipal(b)));}
       available=sets.length>0;message(available?'ready':'none');
     }catch{sets=[];message('unavailable');$g('guided-retry').hidden=false;}
     finally{busy=false;repaintOptions();}
@@ -128,7 +128,7 @@
       const trend=await get('/api/trend?'+new URLSearchParams(request));
       if(trend.series.id!==e.id||trend.series.release_id!==g.release.id||!Array.isArray(trend.observations)||!trend.observations.length)throw Error('unexpected trend');
       let comparison=null;
-      if(p)comparison=await get('/api/compare?'+new URLSearchParams({release:g.release.id,series:[e.id,p.id].join(',')}));
+      if(p)comparison=await get('/api/compare?'+new URLSearchParams({release:g.release.id,series:g.compareOrder.filter(id=>id===e.id||id===p.id).join(',')}));
       if(id!==seq)return;
       if(comparison&&(comparison.release.id!==g.release.id||comparison.unit!==e.unit||comparison.metric!==e.metric||comparison.adjustment!==e.adjustment||comparison.rows.length!==2||![e.id,p.id].every(id=>comparison.rows.some(row=>row.id===id))))throw Error('unexpected comparison');
       snapshot={group:g,entry:e,peer:p,trend,comparison};message('reviewed');render(snapshot);
@@ -143,8 +143,9 @@
       if(![...release.options].some(x=>x.value===value))throw Error('catalogue changed');
       release.value=value;
       const scopeFilter=$g('scope-filter');if(scopeFilter)scopeFilter.value='';
-      await loadRelease(false,s.entry.id,'');
-      if(release.value!==value||$g('series').value!==s.entry.id)throw Error('selection unavailable');
+      const verified=await loadRelease(false,s.entry.id,'');
+      const observed=current?.observations, reviewed=s.trend.observations;
+      if(!verified||release.value!==value||$g('series').value!==s.entry.id||current?.series?.id!==s.entry.id||current.series.release_id!==value||!Array.isArray(observed)||observed.length!==reviewed.length||observed.some((x,i)=>['period','value','status','raw'].some(k=>x[k]!==reviewed[i][k])))throw Error('selection unavailable or changed');
       if(compareMode){
         rebuildCompare(compareCompatibility(s.entry));
         const chosen=[s.entry.id,s.peer.id],list=[...$g('compare-options').querySelectorAll('input')];
@@ -152,12 +153,12 @@
         $g('compare-search').value='';
         for(const box of list)box.checked=chosen.includes(box.value);
         invalidateComparison();$g('compare-period').value=s.comparison.period;updateCompareSelection();
-        location.hash='compare-title';await runCompare();
-        if(!compareCurrent||compareCurrent.period!==s.comparison.period||compareCurrent.evidence_digest!==s.comparison.evidence_digest)throw Error('comparison failed');
-      }else location.hash='chart-title';
+        await runCompare();
+        if(!compareCurrent||compareCurrent.period!==s.comparison.period||compareCurrent.evidence_digest!==s.comparison.evidence_digest){invalidateComparison();throw Error('comparison failed or changed');}
+      }
       message('applied');
-      const target=$g(compareMode?'compare-title':'chart-title');target?.setAttribute('tabindex','-1');target?.focus({preventScroll:true});
-    }catch{message('applyFail');}
+      if(document.documentElement.dataset.activeView==='guided'||document.documentElement.dataset.activeView==='all')window.navigateSkillsPulse(compareMode?'#compare-title':'#chart-title',$g(compareMode?'compare-title':'chart-title'));
+    }catch{if($g('release').value===s.group.release.id&&(!$g('series').value||$g('series').value===s.entry.id)){clearTrend(T('failure'));$('trend-retry').hidden=false;invalidateComparison();}clearEvidence('applyFail');if(document.documentElement.dataset.activeView==='guided'){const messageEl=$g('guided-status');messageEl.tabIndex=-1;messageEl.focus({preventScroll:true});}}
     finally{busy=false;enabled();}
   }
   for(const id of ids)$g(id).addEventListener('change',()=>{clearEvidence('stale');repaintOptions();});

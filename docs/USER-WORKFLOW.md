@@ -1,0 +1,27 @@
+# From a question to a traceable decision brief
+
+SkillsPulse NZ runs on your computer. No model, account or paid service is required for its reviewed statistical queries. The local application shows the evidence scope and publication/observation dates; it does not infer current vacant jobs, individual salaries or occupational demand from aggregate sources.
+
+## Choose the right route
+
+| If your question is about… | Go to | What to do next |
+|---|---|---|
+| A specific published rate, count or mean | **Ask** | Ask one metric and period, review the exact source, save the observation or download its evidence report. |
+| Which published indicator supports your decision | **Guided analysis** or **Explore** | Choose the intended task, region/industry and exact indicator. Check the original source, unit and adjustment. If there is no match, consult Data trust rather than guessing. |
+| Comparing equivalent regions or industries | **Compare** | Pick 2–6 matching series in the same published release/quarter and compatible measurement. Inspect evidence receipts; download CSV. |
+| The historical local occupation workforce | **Occupation profile** | Select original ANZSCO four-digit group and Census region. The Overview example opens an exact Waikato/Auckland 2023 comparison. Broader later indicators are separate evidence, not a join. |
+| A decision memo or briefing | **Workspace** | Save reviewed Ask and comparable quarterly observations. Name a workspace if useful, then export the printable brief or CSV. |
+| Following a published change | **Watch** | Pin a saved observation and a threshold. Evaluate only comparable reviewed published observations; not a live alert feed. |
+| Recovering your saved work | **Backup** | Export combined backup. Explicitly restore only into an eligible destination; never silently overwrite. |
+| Publication date, missing cells or source integrity | **Data trust** | Read coverage gaps, source dates, integrity, and separate status checks. Use independent Maintenance for reviewed activation or rollback only. |
+
+## A complete first-use example
+
+1. From **Overview**, choose **View evidence** on unemployment. This opens the reviewed national source: 5.7% for the 2026-Q3 seasonally adjusted series in the included reviewed data. Actual (not seasonally adjusted) regional rates are a different measurement.
+2. In **Ask**, change the question to "Waikato unemployment rate", then **Find answer**. Until reviewed, the previous measure is cleared. The included actual Waikato result is 6.3% at 2026-Q3, with the source and original adjustment.
+3. Open **Exact source details and limitations** to inspect the source, units and series ID. Click **Save observation to workspace** and follow the saved-evidence link.
+4. In **Workspace**, inspect the saved source/date, then choose **Printable brief** or **Download CSV**. The export uses the reviewed evidence references. Workspace names are local; share personal decision materials only with intended recipients.
+
+If a request fails, the relevant loading/error message and retry control remain visible. Previous unverified figures and export controls are not left attached to a changed question or unsuccessful result. A temporary failure is not evidence of absent data. An unsupported question, suppressed cell, missing scope and network failure are different situations; never substitute one for another or interpret missing as zero.
+
+The [demonstration result](examples/README.md) contains a public-only actual screenshot, exact CSV and offline sample report for the historical occupation workflow.
