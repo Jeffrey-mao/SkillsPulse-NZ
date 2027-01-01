@@ -53,7 +53,7 @@ def safe_cell(x):
     # Prevent spreadsheet formula execution even if a local user gives a board a formula-like name.
     return "'"+x if x.lstrip().startswith(('=','+','-','@')) or x.startswith(('\t','\r','\n')) else x
 
-def esc_md(x):return html.escape(str(x)).replace('|',r'\|').replace('\n',' ')
+def esc_md(x):return re.sub(r'([\\|\[\]()*_!`#])',r'\\\1',html.escape(str(x)).replace('\n',' '))
 
 class WorkspaceCatalog(Workspace):
     def __init__(self,db,path=None,legacy_path=None,changed=lambda:False):
@@ -173,22 +173,48 @@ class WorkspaceCatalog(Workspace):
             if format=='json':return canonical({'format':FORMAT,'version':VERSION,'items':b['items']})
             if format=='json-all':return canonical({'format':CATALOG_FORMAT,'version':CATALOG_VERSION,'active_id':d['active_id'],'boards':d['boards']})
             rows=[self._verify(i) for i in b['items']]
-            if format=='csv':return self._csv(b,rows)
+            if format=='csv':return self._csv(b,rows,d['revision'])
             if format=='html':return self._html(b,rows,d['revision'])
             if format=='md':return self._markdown(b,rows,d['revision'])
             raise ValueError('unsupported export format')
-    def _csv(self,board,items):
+    @staticmethod
+    def _handoff_rows(board,items,revision):
+        """One row per selected original series, including unresolved references.
+        The saved v1/v2 reference and evidence digest are unchanged.
+        """
+        rows=[]
+        for index,item in enumerate(items,1):
+            e=item['evidence'];r=item['ref'];n=sum(x['value'] is not None for x in e['rows']) if e else 0;total=len(r['series'])
+            coverage=('complete' if n==total else 'partial' if n else 'no_numeric') if e else 'unverified'
+            base={'workspace':board['name'],'board_id':board['id'],'item_id':item['id'],'kind':r['kind'],'quarter':r['period'],'release_id':r['release'],'evidence_sha256':item['digest'],'saved_at':item['created_at'],'workspace_revision':revision,'item_number':index,'selected_count':total,'numeric_count':n,'coverage':coverage,'evidence_state':'verified' if e else 'unverified'}
+            if not e:
+                for sid in r['series']:
+                    rows.append(base|{'series_id':sid,'source_status':'Reference not reverified','warning':'Original evidence not reverified; no value asserted','warning_zh':'原证据未核验；不提供数值。'})
+                continue
+            s=e['source']
+            for x in e['rows']:
+                rows.append(base|{'metric':e['metric'],'group':e['group'],'scope':x['label'],'value':x['value'],'unit':e['unit'],'adjustment':e['adjustment'],'source_status':x['status'],'source_raw':x['raw'],'release_title':s['title'],'published':s['published'],'source_url':s['source_url'],'source_sha256':s['sha256'],'licence':s['licence_url'],'attribution':s['attribution'],'caveat':x['caveat'],'warning':e['warning_en'],'warning_zh':e['warning_zh'],'series_id':x['id'],'source_locator':x['source_locator'],'source_dataset':s['dataset']})
+        return rows
+
+    def _csv(self,board,items,revision=None):
+        # Keep all original column names and order for existing CSV consumers.
         cols=['workspace','board_id','item_id','kind','quarter','metric','group','scope','value','unit','adjustment','source_status','source_raw','release_id','release_title','published','source_url','source_sha256','evidence_sha256','licence','attribution','caveat','warning','evidence_state']
+        cols+=['series_id','source_locator','source_dataset','saved_at','workspace_revision','item_number','selected_count','numeric_count','coverage','warning_zh']
         out=io.StringIO(newline='');w=csv.writer(out);w.writerow(cols)
-        for item in items:
-            e=item['evidence'];r=item['ref'];base=[board['name'],board['id'],item['id'],r['kind'],r['period']]
-            if e:
-                s=e['source']
-                for x in e['rows']:w.writerow(map(safe_cell,base+[e['metric'],e['group'],x['label'],x['value'],e['unit'],e['adjustment'],x['status'],x['raw'],s['id'],s['title'],s['published'],s['source_url'],s['sha256'],item['digest'],s['licence_url'],s['attribution'],x['caveat'],e['warning_en'],'verified']))
-            else:w.writerow(map(safe_cell,base+[None,None,None,None,None,None,None,None,r['release'],None,None,None,None,item['digest'],None,None,None,'Original evidence not reverified','unverified']))
+        for r in self._handoff_rows(board,items,revision):w.writerow(safe_cell(r.get(k)) for k in cols)
         return out.getvalue().encode('utf-8-sig')
+
     def _markdown(self,board,items,revision):
-        parts=['# SkillsPulse NZ — Decision workspace evidence','',f'Workspace: {esc_md(board["name"])}',f'Saved board revision: {revision}','Independent official aggregate statistical exploration. No forecasts or individual salaries.','Saved items are reverified against the exact original release; unresolved items contain no asserted numeric values.','']
+        rows=self._handoff_rows(board,items,revision)
+        numeric=sum(r.get('value') is not None for r in rows);missing=sum(r['evidence_state']=='verified' and r.get('value') is None for r in rows);unverified=len(rows)-numeric-missing
+        parts=['# SkillsPulse NZ — Decision workspace evidence','',f'Workspace: {esc_md(board["name"])}',f'Saved board revision: {revision}',f'{len(items)} saved evidence items; {numeric} numeric, {missing} missing, {unverified} unverified selected cells.','These are selected observations, not unique people or jobs. No cross-metric arithmetic, forecasts, vacancies or individual salaries. Missing is not zero.','Saved items are reverified against the exact original release; unresolved items contain no asserted numeric values.','']
+        if not rows:parts+=['No saved evidence.','']
+        if rows:
+            parts+=['## Evidence overview','', '| Item | Scope | Metric | Quarter | Value / unit | Adjustment | Status | Original series |','|---|---|---|---|---|---|---|---|']
+            for r in rows:
+                value=str(r['value'])+' '+r['unit'] if r.get('value') is not None else 'Unavailable (not zero)'
+                parts.append('| '+' | '.join(map(esc_md,[r['item_number'],r.get('scope') or 'Original scope unverified',r.get('metric') or 'Unverified saved reference',r['quarter'],value,r.get('adjustment') or 'Unverified',r['source_status'],r['series_id']]))+' |')
+            parts.append('')
         for idx,item in enumerate(items,1):
             e=item['evidence'];r=item['ref'];parts.extend([f'## {idx}. '+(e['metric'] if e else 'Unverified saved reference'),f"Saved: {item['created_at']}",f"Original quarter: {r['period']}",f"Evidence SHA-256: {item['digest']}"])
             if not e:parts.extend(['**Not reverified against the available local database.**',f"Original release: {r['release']}",f"Original series: {', '.join(r['series'])}",'']);continue
@@ -196,18 +222,44 @@ class WorkspaceCatalog(Workspace):
             for row in e['rows']:parts.append('| '+' | '.join(map(esc_md,[row['label'],row['value'] if row['value'] is not None else 'Unavailable',row['status'],row['id']]))+' |')
             parts.extend(['',e['warning_en'],e['warning_zh']]);parts.extend([f"- {r['id']}: {r['caveat']}"+(f" ({r['source_locator']})" if r['source_locator'] else '') for r in e['rows']]);parts.append('')
         return ('\n'.join(parts)+'\n').encode('utf-8')
+
     def _html(self,board,items,revision):
-        h=lambda x:html.escape(str(x),quote=True)
-        parts=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>SkillsPulse NZ decision brief</title><style>html{font:15px/1.55 system-ui,sans-serif;color:#15372d;background:#f3f8f5}body{max-width:960px;margin:24px auto;padding:24px;background:#fff}h1,h2{color:#104f3e}h1{margin:0}article{border-top:2px solid #a4cabb;margin-top:30px;padding-top:16px;break-inside:avoid}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:8px;border-bottom:1px solid #d4e1db;overflow-wrap:anywhere}th{background:#edf5f0}.meta{font-size:13px;overflow-wrap:anywhere}.disclaimer{background:#edf5f0;padding:16px}.bad{color:#8b2e15;font-weight:bold}@page{size:A4;margin:15mm}@media print{html,body{background:white;color:#000;margin:0;padding:0}body{max-width:none;font-size:11pt}article{break-inside:auto}h2{break-after:avoid}tr{break-inside:avoid}thead{display:table-header-group}}</style></head><body><header><p>SkillsPulse NZ · Offline evidence brief</p>',f'<h1>{h(board["name"])}</h1><p>Revision {revision} · {len(items)} saved evidence items</p></header><p class="disclaimer">Independent official aggregate statistical exploration. Use the original published source, not an estimated vacancy count, salary or forecast. Unverified items show no numerical values.</p><main>']
-        for index,item in enumerate(items,1):
-            e=item['evidence'];r=item['ref'];parts.append(f'<article><h2>{index}. {h(e["metric"] if e else "Unverified saved reference")}</h2><p>Original quarter: <strong>{h(r["period"])}</strong> · Saved: {h(item["created_at"])}</p>')
-            if not e:parts.append(f'<p class="bad">Not reverified against available local database; no numeric values asserted.</p><p>Release: {h(r["release"])} · Series: {h(", ".join(r["series"]))}</p>')
-            else:
-                s=e['source'];parts.append(f'<p>{h(e["group"])} · {h(e["adjustment"])} · {h(e["unit"])}</p><table><thead><tr><th scope="col">Scope</th><th scope="col">Value</th><th scope="col">Source status</th><th scope="col">Series</th></tr></thead><tbody>')
-                for x in e['rows']:parts.append(f'<tr><td>{h(x["label"])}</td><td>{h(x["value"] if x["value"] is not None else "Unavailable")}</td><td>{h(x["status"])}</td><td>{h(x["id"])}</td></tr>')
-                parts.append(f'</tbody></table><p>{h(e["warning_en"])}</p><p lang="zh-CN">{h(e["warning_zh"])}</p><div class="meta"><p>Release: {h(s["title"])} ({h(s["id"])}) · Published {h(s["published"])}</p><p>Source: {h(s["source_url"])}</p><p>Source SHA-256: {h(s["sha256"])}</p><p>Licence: {h(s["licence_url"])} · {h(s["attribution"])}</p>')
-                for x in e['rows']:parts.append(f'<p>{h(x["id"])}: {h(x["caveat"])} {h(x["source_locator"] or "")}</p>')
-                parts.append('</div>')
-            parts.append(f'<p class="meta">Evidence SHA-256: {h(item["digest"])}</p></article>')
-        parts.append('</main><footer>Use the browser Print command to print or save as PDF. No external fonts, scripts or remote requests are required.</footer></body></html>')
+        h=lambda x:html.escape(str(x if x is not None else 'Unavailable'),quote=True)
+        from urllib.parse import urlsplit
+        def link(value):
+            if value and urlsplit(value).scheme=='https' and urlsplit(value).netloc:return '<a href="'+h(value)+'" rel="noopener noreferrer">'+h(value)+'</a>'
+            return h(value)
+        rows=self._handoff_rows(board,items,revision);numeric=sum(r.get('value') is not None for r in rows);missing=sum(r['evidence_state']=='verified' and r.get('value') is None for r in rows);unverified=len(rows)-numeric-missing
+        sources={};refrows=[]
+        for i,r in enumerate(rows,1):
+            sourcekey=r.get('source_sha256') and r['release_id']
+            if sourcekey and sourcekey not in sources:sources[sourcekey]=(f'S{len(sources)+1}',r)
+            refrows.append((i,r,sources[sourcekey][0] if sourcekey else 'Unverified'))
+        style="""html{font:15px/1.5 system-ui,sans-serif;color:#15372d;background:#f3f8f5}body{max-width:960px;margin:24px auto;padding:24px;background:#fff}h1,h2,h3{color:#104f3e}h1{margin:0}h2{border-bottom:2px solid #a4cabb;padding-bottom:5px;margin-top:24px}article{border-top:1px solid #d4e1db;margin-top:16px;padding-top:10px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:7px;border-bottom:1px solid #d4e1db;overflow-wrap:anywhere;vertical-align:top}th{background:#edf5f0}caption{text-align:left;font-weight:bold;padding-bottom:5px}.meta{font-size:12px;overflow-wrap:anywhere}.source-ref{color:#344e44;font-size:.9em}.disclaimer{background:#edf5f0;padding:12px;border-left:4px solid #17634d}.bad{color:#8b2e15;font-weight:bold}p{margin:5px 0 9px}h2,h3,caption{break-after:avoid}tr{break-inside:avoid}@media(max-width:560px){body{margin:0;padding:12px}table{font-size:11px}th,td{padding:4px}}@page{size:A4;margin:12mm}@media print{html,body{background:white;color:#000;margin:0;padding:0}body{max-width:none;font-size:9.5pt;line-height:1.3}.meta{font-size:8pt}h2{margin-top:12px}h3{margin:7px 0}th,td{padding:4px}thead{display:table-header-group}article{break-inside:auto}section.appendix,section.source-register{break-before:page}.source-register article{break-inside:avoid}.disclaimer{padding:7px}}"""
+        parts=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>SkillsPulse NZ decision brief</title><style>'+style+'</style></head><body><header><p>SKILLSPULSE NZ · OFFLINE EVIDENCE BRIEF</p>',f'<h1>{h(board["name"])}</h1><p>Revision {revision} · {len(items)} saved evidence items · {len(rows)} selected cells</p></header>',f'<p class="disclaimer"><strong>{numeric} numeric · {missing} missing · {unverified} unverified</strong> selected cells. These are evidence selections, not unique people or jobs. No cross-metric arithmetic or unsupported trend, vacancy, salary, or forecast conclusion. Missing is not zero. Unverified items show no numerical value.</p><main>']
+        if not rows:parts.append('<p>No saved evidence. Review and save a published observation or comparison before sharing a decision brief.</p>')
+        else:
+            parts.append('<section><h2>Evidence overview</h2><table><caption>Selected evidence, in saved item and original series order</caption><thead><tr><th scope="col">Item / measure / scope</th><th scope="col">Quarter / adjustment</th><th scope="col">Value / original unit</th><th scope="col">Source status / reference</th></tr></thead><tbody>')
+            for i,r,sid in refrows:
+                value=r.get('value');display=format(int(value),',d') if isinstance(value,(int,float)) and float(value).is_integer() else str(value) if value is not None else 'Unavailable (not zero)'
+                if value is not None and r.get('unit') in ('Percent rate','Percent change (year-on-year)'):display=('+' if r['unit']=='Percent change (year-on-year)' and value>0 else '')+display+'%'
+                if value is not None and r.get('unit')=='NZD per hour':display='NZ$'+format(value,',.2f')
+                dataset=r.get('source_dataset','');publisher='Stats NZ' if dataset.startswith('stats-') else 'MBIE via Figure.NZ' if dataset.startswith('mbie-historical-') else 'MBIE' if dataset=='mbie-report-snapshot' else 'Unverified source'
+                publication=f'{publisher} · {r["published"]}' if r.get('published') else publisher
+                parts.append(f'<tr><td><strong>{r["item_number"]}. {h(r.get("metric") or "Unverified saved reference")}</strong><br>{h(r.get("scope") or "Original scope unverified")}</td><td>{h(r["quarter"])}<br>{h(r.get("adjustment") or "Unverified")}</td><td><strong>{h(display)}</strong><br>{h(r.get("unit") or "Unverified original unit")}</td><td>{h(r["source_status"])}<br>R{i} · {h(sid)}<br><span class="source-ref">{h(publication)}</span></td></tr>')
+            parts.append('</tbody></table></section><section class="appendix"><h2>Interpretation and exact reference register</h2><p>Each numbered item retains its original period, adjustment, population/geography and source. R numbers identify individual selected series; S numbers identify original data publications. Missing and unresolved cells are not substituted.</p>')
+            for idx,item in enumerate(items,1):
+                e=item['evidence'];r=item['ref'];parts.append(f'<article><h3>{idx}. {h(e["metric"] if e else "Unverified saved reference")}</h3><p>Original quarter: {h(r["period"])} · {h(r["kind"])} · Saved {h(item["created_at"])}</p>')
+                if not e:parts.append(f'<p class="bad">Not reverified; no values asserted. Original release: {h(r["release"])}</p>')
+                else:
+                    parts.append(f'<p>{h(e["group"])} · {h(e["adjustment"])} · {h(e["unit"])}</p><p>{h(e["warning_en"])}</p><p lang="zh-CN">{h(e["warning_zh"])}</p>')
+                for i,row,sid in (x for x in refrows if x[1]['item_number']==idx):
+                    parts.append(f'<p class="meta">R{i} / {h(sid)} · Series: {h(row["series_id"])} · {h(row.get("scope") or "Unverified scope")} · Original source status: {h(row["source_status"])} · Raw value: {h(row.get("source_raw") if row.get("source_raw") not in (None,"") else "Blank / unavailable")}<br>{h(row.get("caveat") or "")} {h(row.get("source_locator") or "")}</p>')
+                parts.append(f'<p class="meta">Evidence SHA-256: {h(item["digest"])}</p></article>')
+            parts.append('</section><section class="source-register"><h2>Source register</h2>')
+            if not sources:parts.append('<p>No reverified source records in this brief.</p>')
+            for sid,r in sources.values():
+                parts.append(f'<article><h3>{h(sid)} · {h(r["release_title"])}</h3><p>Published {h(r["published"])} · Release ID {h(r["release_id"])} · Dataset {h(r["source_dataset"])}</p><p class="meta">Source: {link(r["source_url"])}<br>Source SHA-256: {h(r["source_sha256"])}<br>Licence: {link(r["licence"])}<br>{h(r["attribution"])}</p></article>')
+            parts.append('</section>')
+        parts.append('</main><footer><p>Use browser Print to print or save as PDF. No external fonts or scripts are required. Source links open only if selected. Workspace name and saved evidence are included; share only with intended recipients.</p></footer></body></html>')
         return ''.join(parts).encode('utf-8')
