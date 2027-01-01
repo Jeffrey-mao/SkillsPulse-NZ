@@ -12,6 +12,7 @@ from .refresh import schedule
 from .overview import overview
 from .evidence import decorate,digest,proof,check_proof
 from .leases import FileLease,db_lease_path
+from .workspace import Workspace,WorkspaceConflict,WorkspaceUnavailable,MAX_BACKUP
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
 @dataclass(frozen=True)
@@ -53,7 +54,7 @@ class LocalServer(ThreadingHTTPServer):
         try:super().server_close()
         finally:self.lease.release()
 
-def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24):
+def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None):
     db_path=Path(db_path).resolve()
     if not db_path.is_file():raise FileNotFoundError('Database missing; run python -m skillspulse.import_data')
     if host not in {'127.0.0.1','localhost'}:raise ValueError('Server is IPv4 loopback only')
@@ -74,8 +75,10 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             payload=memo[name]
         return json.loads(payload)
 
+    workspace=Workspace(db_path,workspace_path,changed)
+
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.4'
+        server_version='SkillsPulse/0.5'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -112,7 +115,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.4','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.5','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -128,8 +131,15 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.4','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.5','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
+                if path in {'/api/workspace','/api/workspace/export'}:
+                    if path=='/api/workspace':
+                        if params:raise ValueError('unexpected parameter')
+                        return self.data(workspace.view())
+                    if set(params)!={'format','revision'} or params['format'][0] not in {'json','md'} or not re.fullmatch(r'[0-9]{1,16}',params['revision'][0]):raise ValueError('workspace export format or revision')
+                    fmt=params['format'][0];payload=workspace.export(fmt,int(params['revision'][0]));mime='application/json; charset=utf-8' if fmt=='json' else 'text/markdown; charset=utf-8'
+                    return self.send_content(200,payload,mime,{'Content-Disposition':'attachment; filename="skillspulse-workspace.'+fmt+'"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
                     return self.data(memo_public('overview',lambda:overview(db_path)))
@@ -145,7 +155,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if path in {'/api/compare','/api/compare-csv'}:
                     if set(params) not in ({'release','series'},{'release','series','period'}):raise ValueError('release and series required')
                     result=compare(db_path,params['release'][0],params['series'][0].split(','),params.get('period',[None])[0] or None)
-                    if path=='/api/compare':return self.data(result)
+                    if path=='/api/compare':return self.data(decorate(result))
                     buf=io.StringIO(newline='');writer=csv.writer(buf);writer.writerow(['release','series','scope','period','value','unit','metric','adjustment','status','source_url','source_sha256','licence','attribution'])
                     for row in result['rows']:
                         r=result['release'];writer.writerow([r['title'],row['id'],row['label'],result['period'],row['value'] if row['value'] is not None else '',result['unit'],result['metric'],result['adjustment'],row['status'],r['source_url'],r['sha256'],r['licence_url'],r['attribution']])
@@ -165,9 +175,11 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     for o in result['observations']:
                         writer.writerow([release['title'],s['id'],s['label'],o['period'],o['value'] if o['value'] is not None else '',s['unit'],s['adjustment'],o['status'],o['raw'],release['source_url'],release['download_url'],release['sha256'],release['licence_url'],release['attribution']])
                     return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-series.csv"'})
-                if path in {'/','/index.html','/app.js','/style.css'} and not params:
-                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
+                if path in {'/','/index.html','/app.js','/style.css','/workspace.js'} and not params:
+                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
                 return self.data({'error':'not found'},404)
+            except WorkspaceConflict:return self.data({'error':'workspace changed before export; reload'},409)
+            except WorkspaceUnavailable:return self.data({'error':'workspace unavailable; preserve existing file and retry'},503)
             except ValueError:return self.data({'error':'invalid query'},400)
             except LookupError:return self.data({'error':'series or release not found'},404)
             except (sqlite3.Error,SnapshotChanged):return self.data({'error':'data store unavailable or snapshot changed'},503)
@@ -177,19 +189,26 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             if self.path=='/api/desktop/shutdown':
                 if not self.desktop_authorized() or self.headers.get('Transfer-Encoding') or self.headers.get_all('Content-Length',['0'])!=['0']:return self.data({'error':'desktop authorization required'},403)
                 self.data({'stopping':True});threading.Thread(target=self.server.shutdown,daemon=True).start();return
-            if self.path!='/api/insight':return self.data({'error':'read only'},405)
+            if self.path not in {'/api/insight','/api/workspace'}:return self.data({'error':'read only'},405)
+            is_workspace=self.path=='/api/workspace'
+            if is_workspace:
+                tokens=self.headers.get_all('X-SkillsPulse-Workspace',[])
+                if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),workspace.csrf.encode('utf-8')):return self.data({'error':'workspace session authorization required'},403)
             if changed():return self.data({'error':'database snapshot changed; stop and verify before restarting'},503)
             if self.headers.get('Transfer-Encoding') or self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':return self.data({'error':'JSON body required'},415)
             try:
                 if len(self.headers.get_all('Content-Length',[]))!=1:return self.data({'error':'one Content-Length required'},400)
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=4096:return self.data({'error':'invalid body length'},413)
+                if not 1<=n<=(MAX_BACKUP+4096 if is_workspace else 4096):return self.data({'error':'invalid body length'},413)
                 self.connection.settimeout(5)
                 body=strict_json(self.rfile.read(n))
+                if is_workspace:return self.data(workspace.mutate(body))
                 if not isinstance(body,dict) or set(body)!={'question'} or not isinstance(body['question'],str) or not 1<=len(body['question'].strip())<=400:return self.data({'error':'one bounded question required'},400)
                 result=insight(db_path,body['question'],model);result['answer']=decorate(result['answer']);result['report_proof']=proof(report_key,result['answer']['evidence_digest'],result['focus'],result['mode']) if result['focus'] is not None else None
                 return self.data(result)
-            except (ValueError,UnicodeError,TimeoutError):return self.data({'error':'invalid JSON request'},400)
+            except WorkspaceConflict:return self.data({'error':'workspace changed, full, or evidence mismatch; reload before retry'},409)
+            except WorkspaceUnavailable:return self.data({'error':'workspace unavailable; preserve existing file and retry'},503)
+            except (ValueError,UnicodeError,TimeoutError,LookupError):return self.data({'error':'invalid JSON request'},400)
             except (sqlite3.Error,SnapshotChanged):return self.data({'error':'data store unavailable or snapshot changed'},503)
 
     lease=FileLease(db_lease_path(db_path)).acquire()

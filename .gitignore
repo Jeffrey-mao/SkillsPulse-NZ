@@ -5,3 +5,8 @@ __pycache__/
 data/raw/*
 !data/raw/.gitkeep
 artifacts/
+
+# Explicit per-user board state must never enter program source/release artifacts.
+workspace-v1.json
+workspace-v1.lock
+.skillspulse-workspace-*.tmp

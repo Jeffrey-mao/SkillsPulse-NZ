@@ -1,4 +1,4 @@
-# SkillsPulse NZ | 新西兰就业数据分析 · Phase 4
+# SkillsPulse NZ | 新西兰就业数据分析 · Phase 5
 
 A local-first, bilingual labour market explorer with controlled statistical questions, cross-series benchmarks, evidence reports and optional authenticated local AI built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
 
@@ -35,6 +35,10 @@ Open **http://127.0.0.1:8765**. The server is intentionally local-only, read-onl
 - Reviewed data can be rebuilt with backup in one explicit command; a calendar-aware discovery check finds potential official release publication entries but does not accept new unreviewed downloads. The service holds a database lease and rejects an externally changed snapshot until restart.
 - Native Windows launchers, isolated portable Python runtime, authenticated localhost reuse and stop, automatic port collision recovery, optional verified local model and safe lifecycle diagnostics. See [Phase 4 verification](docs/PHASE4-VERIFICATION.md).
 
+## Phase 5 decision workflow
+
+Save exact published observations and like-for-like comparisons to a local board (up to 40), recover them after restart or a new localhost port, obtain a source-linked evidence brief and restore a verified JSON backup by explicit merge. The board stores only pinned reference IDs, quarter and evidence digest, no raw questions or AI prompts. Revision conflicts and unavailable pinned sources are marked; no silent update. See [decision workspace](docs/DECISION-WORKSPACE.md) and [Phase 5 verification](docs/PHASE5-VERIFICATION.md). The local single-user workflow is not hosted enterprise authentication; [enterprise pilot plan](docs/ENTERPRISE-DEPLOYMENT-PLAN.md) records security requirements and an isolated synthetic RBAC contract.
+
 ## Test
 ```bash
 python -m unittest discover -s tests -v
@@ -45,6 +49,8 @@ python -m tests.browser_e2e
 python -m tests.browser_phase2
 python -m tests.browser_phase3
 python -m tests.browser_phase4
+python -m tests.browser_phase5
+python -m tests.benchmark_phase5
 python -m tests.benchmark_phase4
 python -m skillspulse.refresh check --deep
 ```
@@ -53,4 +59,4 @@ Set `SKILLSPULSE_CHROMIUM` to an existing Chrome/Chromium executable if desired.
 ## Source licences and engineering notes
 Original/derived public data credits, exact hashes, source scope and permissions are detailed in [DATA-DICTIONARY](docs/DATA-DICTIONARY.md), [glossary](GLOSSARY.md), [ADR](docs/adr/0001-statistical-series-before-ai.md) and [tools workflow](docs/TOOLS-AND-PHASE1.md). Code remains a local private working project; data source licences apply to data, not automatically to the software. The official government marks/graphics are not used.
 
-Phase 1, Phase 2 and Phase 3 are preserved with Git history; this phase is an incremental descendant. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
+Phase 1, Phase 2, Phase 3 and Phase 4 are preserved with Git history; this phase is an incremental descendant. See [Phase 2 rollback](docs/PHASE2-ROLLBACK.md) and [supported interactive queries](docs/PHASE2-QUERY.md). The source archive contains public aggregate data; do not re-upload private data.
