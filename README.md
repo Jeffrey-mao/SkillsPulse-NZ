@@ -8,6 +8,8 @@ A local-first bilingual analytics application for exploring official workforce a
 
 [Open the verified 2023 Census example](docs/examples/README.md): Waikato 2,286 and Auckland 17,826 employed usual residents aged 15+ in ANZSCO 2613. Includes the actual application screenshot, exact exported CSV and a read-only report. These are historical occupation counts, not vacancies or current demand.
 
+**First time using SkillsPulse?** Follow the [first-use workflow guide](docs/USER-WORKFLOW.md) to find a published indicator, compare the right measures and export an evidence brief.
+
 ## What you can do
 
 - **Explore the labour market:** national employment and unemployment, mean hourly earnings, filled jobs, and historical job-advertisement indices.
@@ -40,13 +42,27 @@ For building the portable package from source, follow the [Windows build and acc
 
 ### Run from source
 
-Python 3.10+ is required. In the repository folder, restore the approved public source data and start the local desktop entry:
+Python 3.10+ is required. In the repository folder, reconstruct the reviewed quarterly data:
 
 ```bash
 python -m skillspulse.import_data --download
-# Only if the separate Census reference files are absent:
+```
+
+The pinned Census reference is separate. Run the download command **only if** `data/reference/figure-nz-census-occupation-region-sex-2023.csv` is absent; it deliberately refuses to overwrite an existing file:
+
+```bash
 python -m skillspulse.census_occupation --download
+```
+
+Run the build command **only if** `data/census-occupation.sqlite3` is absent:
+
+```bash
 python -m skillspulse.census_occupation --build
+```
+
+Then verify the reference and start the local desktop entry:
+
+```bash
 python -m skillspulse.census_occupation --check
 python -m skillspulse.desktop start
 ```
