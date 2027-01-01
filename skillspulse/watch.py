@@ -59,6 +59,7 @@ class WatchCatalog:
  def __init__(self,db,path=None,board_view=None,changed=lambda:False):
   self.db=Path(db);self.path=Path(path) if path is not None else state_base()/'watch-v1.json';self.board_view=board_view;self.changed=changed;self.lock=threading.RLock();self.csrf=secrets.token_urlsafe(32);self.cached=None
  def _load(self):
+  if hasattr(self,"recovery_guard"):self.recovery_guard()
   try:
    if self.path.is_symlink():raise ValueError('unsafe watch path')
    if not self.path.exists():return empty()

@@ -16,6 +16,8 @@ from .workspace import WorkspaceConflict,WorkspaceUnavailable
 from .workspace_catalog import WorkspaceCatalog,MAX_CATALOG
 from .freshness import SourceFreshness,FreshnessUnavailable,diagnostics_export
 from .watch import WatchCatalog
+from .recovery import Recovery,MAX_RECOVERY
+from .preferences import PreferencesStore
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
 @dataclass(frozen=True)
@@ -68,7 +70,7 @@ class LocalServer(ThreadingHTTPServer):
         try:super().server_close()
         finally:self.lease.release()
 
-def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None,legacy_workspace_path=None,freshness_path=None,freshness_clock=None,freshness_reader=None,watch_path=None):
+def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None,legacy_workspace_path=None,freshness_path=None,freshness_clock=None,freshness_reader=None,watch_path=None,preferences_path=None):
     db_path=Path(db_path).resolve()
     if not db_path.is_file():raise FileNotFoundError('Database missing; run python -m skillspulse.import_data')
     if host not in {'127.0.0.1','localhost'}:raise ValueError('Server is IPv4 loopback only')
@@ -94,9 +96,12 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     freshness=SourceFreshness(freshness_path,changed,freshness_clock,freshness_reader)
     if watch_path is None and workspace_path is not None:watch_path=Path(workspace_path).parent/'watch-v1.json'
     watches=WatchCatalog(db_path,watch_path,workspace.view,changed)
+    recovery=Recovery(workspace,watches,changed)
+    if preferences_path is None and workspace_path is not None:preferences_path=Path(workspace_path).parent/'preferences-v1.json'
+    preferences=PreferencesStore(preferences_path)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.9'
+        server_version='SkillsPulse/0.10'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -133,7 +138,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.9','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.10','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -149,8 +154,21 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.9','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.10','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
+                if path=='/api/preferences':
+                    if params:raise ValueError('unexpected preferences parameters')
+                    return self.data(preferences.view())
+                if path=='/api/recovery':
+                    if params:raise ValueError('unexpected recovery parameters')
+                    return self.data(recovery.view())
+                if path=='/api/recovery/export':
+                    tokens=self.headers.get_all('X-SkillsPulse-Recovery-CSRF',[])
+                    if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),recovery.csrf.encode('utf-8')):return self.data({'error':'recovery session authorization required'},403)
+                    if set(params)!={'format','digest'} or params['format'][0] not in {'json','html'}:raise ValueError('exact combined display receipt required')
+                    fmt=params['format'][0];mime='application/json; charset=utf-8' if fmt=='json' else 'text/html; charset=utf-8'
+                    filename='skillspulse-combined-backup.json' if fmt=='json' else 'skillspulse-combined-brief.html'
+                    return self.send_content(200,recovery.export(fmt,params['digest'][0]),mime,{'Content-Disposition':'attachment; filename="'+filename+'"'})
                 if path=='/api/watch':
                     if params:raise ValueError('unexpected watch parameters')
                     return self.data(watches.view())
@@ -170,7 +188,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     quality=memo_public('quality',lambda:audit(db_path))
                     if path=='/api/freshness':return self.data(freshness.view(quality))
-                    result=diagnostics_export('0.9',quality,freshness,self.server.diagnostics())
+                    result=diagnostics_export('0.10',quality,freshness,self.server.diagnostics())
                     return self.send_content(200,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2).encode(),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-safe-diagnostics.json"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
@@ -216,8 +234,8 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     for o in result['observations']:
                         writer.writerow([release['title'],s['id'],s['label'],o['period'],o['value'] if o['value'] is not None else '',s['unit'],s['adjustment'],o['status'],o['raw'],release['source_url'],release['download_url'],release['sha256'],release['licence_url'],release['attribution']])
                     return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-series.csv"'})
-                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js'} and not params:
-                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
+                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js','/preferences.js','/recovery.js'} and not params:
+                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
                 return self.data({'error':'not found'},404)
             except WorkspaceConflict:return self.data({'error':'workspace changed before export; reload'},409)
             except WorkspaceUnavailable:return self.data({'error':'workspace unavailable; preserve existing file and retry'},503)
@@ -231,8 +249,15 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             if self.path=='/api/desktop/shutdown':
                 if not self.desktop_authorized() or self.headers.get('Transfer-Encoding') or self.headers.get_all('Content-Length',['0'])!=['0']:return self.data({'error':'desktop authorization required'},403)
                 self.data({'stopping':True});threading.Thread(target=self.server.shutdown,daemon=True).start();return
-            if self.path not in {'/api/insight','/api/workspace','/api/freshness/check','/api/watch'}:return self.data({'error':'read only'},405)
-            is_workspace=self.path=='/api/workspace';is_freshness=self.path=='/api/freshness/check';is_watch=self.path=='/api/watch'
+            if self.path not in {'/api/insight','/api/workspace','/api/freshness/check','/api/watch','/api/preferences','/api/recovery'}:return self.data({'error':'read only'},405)
+            is_workspace=self.path=='/api/workspace';is_freshness=self.path=='/api/freshness/check';is_watch=self.path=='/api/watch';is_preferences=self.path=='/api/preferences'
+            if is_preferences:
+                tokens=self.headers.get_all('X-SkillsPulse-Preferences',[])
+                if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),preferences.csrf.encode('utf-8')):return self.data({'error':'preferences session authorization required'},403)
+            is_recovery=self.path=='/api/recovery'
+            if is_recovery:
+                tokens=self.headers.get_all('X-SkillsPulse-Recovery-CSRF',[])
+                if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),recovery.csrf.encode('utf-8')):return self.data({'error':'recovery session authorization required'},403)
             if is_watch:
                 tokens=self.headers.get_all('X-SkillsPulse-Watch',[])
                 if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),watches.csrf.encode('utf-8')):return self.data({'error':'watch session authorization required'},403)
@@ -247,11 +272,13 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             try:
                 if len(self.headers.get_all('Content-Length',[]))!=1:return self.data({'error':'one Content-Length required'},400)
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=(2*MAX_CATALOG+8192 if is_workspace else 4096):return self.data({'error':'invalid body length'},413)
+                if not 1<=n<=(2*MAX_RECOVERY+8192 if is_recovery else 2*MAX_CATALOG+8192 if is_workspace else 4096):return self.data({'error':'invalid body length'},413)
                 self.connection.settimeout(5)
                 body=strict_json(self.rfile.read(n))
+                if is_recovery:return self.data(recovery.mutate(body))
                 if is_workspace:return self.data(workspace.mutate(body))
                 if is_watch:return self.data(watches.mutate(body))
+                if is_preferences:return self.data(preferences.mutate(body))
                 if is_freshness:
                     if body!={'action':'check'}:return self.data({'error':'one bounded source check action required'},400)
                     code,result=freshness.check(memo_public('quality',lambda:audit(db_path)));return self.data(result,code)
@@ -267,6 +294,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     lease=FileLease(db_lease_path(db_path)).acquire()
     try:
         baseline_signature=snapshot_signature(db_path)
+        recovery.startup()
         return LocalServer((host,port),Handler,lease,workers)
     except Exception:lease.release();raise
 

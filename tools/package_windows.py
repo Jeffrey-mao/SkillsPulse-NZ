@@ -58,14 +58,14 @@ def package(runtime,output):
   (runtime_dir/'python314._pth').write_bytes(b'python314.zip\r\n.\r\n..\\app\r\n# import site deliberately disabled\r\n')
   app=output/'app';app.mkdir()
   for directory in ('skillspulse','static','docs'):
-   shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*','workspace-v1.json','workspaces-v2.json','workspace-v1.lock','workspaces-v2.lock','.skillspulse-workspace*.tmp','watch-v1.json','.skillspulse-watch-*.tmp','watch-v1.lock','source-check-v1.json','.skillspulse-source-check-*.tmp'))
+   shutil.copytree(ROOT/directory,app/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.sqlite3-*','*.partial','*.lock','*.candidate-*','*.backup*','workspace-v1.json','workspaces-v2.json','workspace-v1.lock','workspaces-v2.lock','.skillspulse-workspace*.tmp','preferences-v1.json','preferences-v1.lock','.skillspulse-preferences-*.tmp','.skillspulse-recovery-*','watch-v1.json','.skillspulse-watch-*.tmp','watch-v1.lock','source-check-v1.json','.skillspulse-source-check-*.tmp'))
   copy_reviewed_data(ROOT/'data',app/'data')
   for file in ('README.md','GLOSSARY.md'):shutil.copy2(ROOT/file,app/file)
   shutil.copytree(ROOT/'tools/windows',output/'launcher')
   (output/'models'/'llama').mkdir(parents=True)
   (output/'README-FIRST.txt').write_text('SkillsPulse NZ Windows x64 portable staging folder\nBuild native launchers first with launcher/Build-Launchers.ps1 on Windows. Then double-click SkillsPulse.exe. Use Stop SkillsPulse.exe to stop the authenticated local service. No system Python, administrator, npm or paid API is needed. Use SkillsPulse Maintenance.exe for explicit reviewed local data operations after stopping the main app. Optional AI requires separate verified downloads; see app/docs/WINDOWS-PORTABLE.md and app/docs/LOCAL-AI.md.\n请完整解压目录。此为 Windows 编译待验收包，编译完成后双击 SkillsPulse.exe；关闭服务请使用 Stop SkillsPulse.exe。AI 可选，不自动下载或收费。\n',encoding='utf-8-sig')
   manifest={p.relative_to(output).as_posix():{'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted(output.rglob('*')) if p.is_file()}
-  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase9','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
+  (output/'PACKAGE-MANIFEST.json').write_text(json.dumps({'version':'phase10','runtime_source':RUNTIME_URL,'runtime_original_sha256':RUNTIME_SHA,'runtime_original_bytes':RUNTIME_BYTES,'launcher_compiled':False,'note':'Only python314._pth customized for packaged app; original LICENSE included. Native launchers must be built and tested on Windows.','files':manifest},indent=2)+'\n')
   return {'files':len(manifest),'bytes':sum(v['bytes'] for v in manifest.values()),'output':str(output)}
  except Exception:
   # Output was newly created for this operation; no pre-existing user directory is deleted.

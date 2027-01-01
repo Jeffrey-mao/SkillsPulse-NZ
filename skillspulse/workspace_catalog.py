@@ -67,6 +67,7 @@ class WorkspaceCatalog(Workspace):
         if not path.is_file() or path.stat().st_size>limit:raise WorkspaceUnavailable('workspace document size invalid')
         return path.read_bytes()
     def _load(self):
+        if hasattr(self,"recovery_guard"):self.recovery_guard()
         try:
             if self.path.is_symlink():raise WorkspaceUnavailable('workspace file is unsafe')
             if self.path.exists():return validate_catalog(strict_json(self._read(self.path,MAX_CATALOG))),None

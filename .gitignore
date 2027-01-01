@@ -23,3 +23,9 @@ source-check-v1.lock
 watch-v1.json
 watch-v1.lock
 .skillspulse-watch-*.tmp
+
+# Local UI preference and interrupted recovery state
+preferences-v1.json
+preferences-v1.lock
+.skillspulse-preferences-*.tmp
+.skillspulse-recovery-*
