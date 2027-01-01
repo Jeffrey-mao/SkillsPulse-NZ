@@ -10,7 +10,7 @@ from .insights import NoRedirect,strict_json
 from .quality import audit
 from .local_ai import model_session
 
-VERSION='0.8'
+VERSION='0.9'
 
 def port_retryable(error,preferred_port,platform=None):
     if preferred_port==0:return False

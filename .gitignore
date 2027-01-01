@@ -18,3 +18,8 @@ workspaces-v2.lock
 source-check-v1.json
 source-check-v1.lock
 .skillspulse-source-check-*.tmp
+
+# Local threshold watch state is private and never versioned
+watch-v1.json
+watch-v1.lock
+.skillspulse-watch-*.tmp

@@ -227,6 +227,9 @@ class PilotGateway:
                 raise ValueError("Duplicate synthetic board fixture")
             self._boards[key] = board
 
+    def _tenant_boards(self, tenant):
+        return (board for (org, _), board in sorted(self._boards.items()) if org == tenant)
+
     def execute(self, authorization, action, tenant, board_id=None, **payload):
         identity = self._verifier.authenticate(authorization)
         if (
@@ -255,8 +258,8 @@ class PilotGateway:
                     raise AuthorizationDenied()
                 return tuple(
                     _view(board)
-                    for (org, _), board in sorted(self._boards.items())
-                    if org == tenant and allowed(principal, "read_board", board.resource())
+                    for board in self._tenant_boards(tenant)
+                    if allowed(principal, "read_board", board.resource())
                 )
             if action not in self._BOARD_ACTIONS:
                 raise AuthorizationDenied()

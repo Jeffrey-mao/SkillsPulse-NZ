@@ -1,6 +1,8 @@
-# SkillsPulse NZ | 新西兰就业数据分析 · Phase 8
+# SkillsPulse NZ | 新西兰就业数据分析 · Phase 9
 
 Windows: stop the main program using **Stop SkillsPulse.exe**, then open **SkillsPulse Maintenance.exe**. The independent, authenticated local console reviews pinned snapshots without automatic downloads or activation. A saved exact receipt and explicit typed confirmation are required; backups are retained, and the existing main application can continue independently after maintenance closes. See [maintenance operator guide](docs/PHASE8-MAINTENANCE.md) and [verification](docs/PHASE8-VERIFICATION.md).
+
+Phase 9 adds [two-quarter observed change comparison](docs/PHASE9-OBSERVED-CHANGES.md) and [local evidence-bound threshold watches](docs/PHASE9-WATCH.md). Watches compare already reviewed published observations only; no live feed or background notifications. See [Phase 9 verification](docs/PHASE9-VERIFICATION.md).
 
 ## Product overview
 

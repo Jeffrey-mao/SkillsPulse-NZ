@@ -6,7 +6,7 @@ from pathlib import Path
 from .query_cache import list_releases,catalog,trend,snapshot_signature,SnapshotChanged
 from .questions import answer,make_report
 from .insights import LocalModel,insight,strict_json
-from .compare import compare,comparison_csv
+from .compare import compare,comparison_csv,compare_change,comparison_change_csv
 from .quality import audit
 from .refresh import schedule
 from .overview import overview
@@ -15,6 +15,7 @@ from .leases import FileLease,db_lease_path
 from .workspace import WorkspaceConflict,WorkspaceUnavailable
 from .workspace_catalog import WorkspaceCatalog,MAX_CATALOG
 from .freshness import SourceFreshness,FreshnessUnavailable,diagnostics_export
+from .watch import WatchCatalog
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class LocalServer(ThreadingHTTPServer):
         try:super().server_close()
         finally:self.lease.release()
 
-def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None,legacy_workspace_path=None,freshness_path=None,freshness_clock=None,freshness_reader=None):
+def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None,legacy_workspace_path=None,freshness_path=None,freshness_clock=None,freshness_reader=None,watch_path=None):
     db_path=Path(db_path).resolve()
     if not db_path.is_file():raise FileNotFoundError('Database missing; run python -m skillspulse.import_data')
     if host not in {'127.0.0.1','localhost'}:raise ValueError('Server is IPv4 loopback only')
@@ -91,9 +92,11 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     workspace=WorkspaceCatalog(db_path,workspace_path,legacy_workspace_path,changed)
     if freshness_path is None and workspace_path is not None:freshness_path=Path(workspace_path).parent/'source-check-v1.json'
     freshness=SourceFreshness(freshness_path,changed,freshness_clock,freshness_reader)
+    if watch_path is None and workspace_path is not None:watch_path=Path(workspace_path).parent/'watch-v1.json'
+    watches=WatchCatalog(db_path,watch_path,workspace.view,changed)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.8'
+        server_version='SkillsPulse/0.9'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -126,11 +129,11 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 url=urllib.parse.urlsplit(self.path);path=url.path
                 if url.scheme or url.netloc or not path.startswith('/') or url.fragment:raise ValueError('invalid request path')
                 if path.startswith('/api/') and not path.startswith(('/api/desktop/','/api/health')) and changed():return self.data({'error':'database snapshot changed; stop and verify before restarting'},503)
-                params=urllib.parse.parse_qs(url.query,strict_parsing=True,keep_blank_values=True,max_num_fields=4)
+                params=urllib.parse.parse_qs(url.query,strict_parsing=True,keep_blank_values=True,max_num_fields=5 if path=='/api/compare-change-csv' else 4)
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.8','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.9','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -146,8 +149,16 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.8','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.9','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
+                if path=='/api/watch':
+                    if params:raise ValueError('unexpected watch parameters')
+                    return self.data(watches.view())
+                if path=='/api/watch/export':
+                    tokens=self.headers.get_all('X-SkillsPulse-Watch',[])
+                    if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),watches.csrf.encode('utf-8')):return self.data({'error':'watch session authorization required'},403)
+                    if set(params)!={'revision','digest'} or not params['revision'][0].isdigit():raise ValueError('exact displayed watch evidence required')
+                    return self.send_content(200,watches.export(int(params['revision'][0]),params['digest'][0]),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-threshold-brief.md"'})
                 if path in {'/api/workspace','/api/workspace/export'}:
                     if path=='/api/workspace':
                         if params:raise ValueError('unexpected parameter')
@@ -159,7 +170,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     quality=memo_public('quality',lambda:audit(db_path))
                     if path=='/api/freshness':return self.data(freshness.view(quality))
-                    result=diagnostics_export('0.8',quality,freshness,self.server.diagnostics())
+                    result=diagnostics_export('0.9',quality,freshness,self.server.diagnostics())
                     return self.send_content(200,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2).encode(),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-safe-diagnostics.json"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
@@ -173,6 +184,14 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if path=='/api/quality':
                     if params:raise ValueError('unexpected parameter')
                     return self.data(memo_public('quality',lambda:audit(db_path)))
+                if path in {'/api/compare-change','/api/compare-change-csv'}:
+                    required={'release','series','start','end'}|({'digest'} if path=='/api/compare-change-csv' else set())
+                    if set(params)!=required:raise ValueError('exact series and two quarters required; CSV also requires displayed digest')
+                    result=decorate(compare_change(db_path,params['release'][0],params['series'][0].split(','),params['start'][0],params['end'][0]))
+                    if path=='/api/compare-change':return self.data(result)
+                    expected=params['digest'][0]
+                    if not re.fullmatch(r'[a-f0-9]{64}',expected) or not hmac.compare_digest(expected,result['evidence_digest']):return self.data({'error':'displayed quarter changes changed; rerun'},409)
+                    return self.send_content(200,comparison_change_csv(result),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-quarter-changes.csv"'})
                 if path in {'/api/compare','/api/compare-csv'}:
                     allowed=({'release','series'},{'release','series','period'})
                     if path=='/api/compare-csv':allowed+=({'release','series','period','digest'},)
@@ -197,8 +216,8 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     for o in result['observations']:
                         writer.writerow([release['title'],s['id'],s['label'],o['period'],o['value'] if o['value'] is not None else '',s['unit'],s['adjustment'],o['status'],o['raw'],release['source_url'],release['download_url'],release['sha256'],release['licence_url'],release['attribution']])
                     return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-series.csv"'})
-                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js'} and not params:
-                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
+                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js'} and not params:
+                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
                 return self.data({'error':'not found'},404)
             except WorkspaceConflict:return self.data({'error':'workspace changed before export; reload'},409)
             except WorkspaceUnavailable:return self.data({'error':'workspace unavailable; preserve existing file and retry'},503)
@@ -212,8 +231,11 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             if self.path=='/api/desktop/shutdown':
                 if not self.desktop_authorized() or self.headers.get('Transfer-Encoding') or self.headers.get_all('Content-Length',['0'])!=['0']:return self.data({'error':'desktop authorization required'},403)
                 self.data({'stopping':True});threading.Thread(target=self.server.shutdown,daemon=True).start();return
-            if self.path not in {'/api/insight','/api/workspace','/api/freshness/check'}:return self.data({'error':'read only'},405)
-            is_workspace=self.path=='/api/workspace';is_freshness=self.path=='/api/freshness/check'
+            if self.path not in {'/api/insight','/api/workspace','/api/freshness/check','/api/watch'}:return self.data({'error':'read only'},405)
+            is_workspace=self.path=='/api/workspace';is_freshness=self.path=='/api/freshness/check';is_watch=self.path=='/api/watch'
+            if is_watch:
+                tokens=self.headers.get_all('X-SkillsPulse-Watch',[])
+                if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),watches.csrf.encode('utf-8')):return self.data({'error':'watch session authorization required'},403)
             if is_freshness:
                 tokens=self.headers.get_all('X-SkillsPulse-Freshness',[])
                 if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),freshness.csrf.encode('utf-8')):return self.data({'error':'freshness session authorization required'},403)
@@ -229,6 +251,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 self.connection.settimeout(5)
                 body=strict_json(self.rfile.read(n))
                 if is_workspace:return self.data(workspace.mutate(body))
+                if is_watch:return self.data(watches.mutate(body))
                 if is_freshness:
                     if body!={'action':'check'}:return self.data({'error':'one bounded source check action required'},400)
                     code,result=freshness.check(memo_public('quality',lambda:audit(db_path)));return self.data(result,code)
