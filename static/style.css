@@ -162,3 +162,6 @@ html[data-active-view]:not([data-active-view=overview]):not([data-active-view=al
 .analyst-workspace .chart-panel .key-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .analyst-workspace .chart-panel .key-values strong{overflow-wrap:anywhere}
 @media(max-width:600px){.analyst-workspace .chart-panel .key-values{grid-template-columns:1fr;gap:12px}}
+
+/* Compact definition context; no hidden or inferred comparison. */
+.discovery-meaning{display:block;color:var(--muted,#526675);line-height:1.4;margin-top:3px}.definition-guide{margin-top:12px;border-top:1px solid #dce5e7;padding-top:10px}.definition-guide summary{font-weight:650;cursor:pointer}.definition-guide p{margin:8px 0 0;line-height:1.5}#search-suggest{margin:6px 0 9px}

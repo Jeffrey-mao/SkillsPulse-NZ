@@ -78,7 +78,15 @@ class DesktopFlow(unittest.TestCase):
  def test_health_metrics_are_aggregate_mem_only(self):
   s=create_server(DB,port=0,workers=4);t=threading.Thread(target=s.serve_forever,daemon=True);t.start();base=f'http://127.0.0.1:{s.server_address[1]}'
   try:
-   urllib.request.urlopen(base+'/api/question?q=NZ+unemployment+rate').read();r=json.load(urllib.request.urlopen(base+'/api/health'));self.assertTrue(r['database_ready']);self.assertTrue(r['loopback_only']);self.assertEqual(r['diagnostics']['max_workers'],4);self.assertGreaterEqual(r['diagnostics']['completed_connections'],1);self.assertNotIn('unemployment',json.dumps(r));self.assertNotIn('Bearer',json.dumps(r))
+   with urllib.request.urlopen(base+'/api/question?q=NZ+unemployment+rate',timeout=3) as response:response.read()
+   # The server records completed connections after the response is sent and worker cleanup occurs.
+   # Concurrent health requests may observe that completion just before the counter increments.
+   deadline=time.monotonic()+2
+   while True:
+    with urllib.request.urlopen(base+'/api/health',timeout=3) as response:r=json.load(response)
+    if r['diagnostics']['completed_connections']>=1 or time.monotonic()>=deadline:break
+    time.sleep(.02)
+   self.assertTrue(r['database_ready']);self.assertTrue(r['loopback_only']);self.assertEqual(r['diagnostics']['max_workers'],4);self.assertGreaterEqual(r['diagnostics']['completed_connections'],1);self.assertNotIn('unemployment',json.dumps(r));self.assertNotIn('Bearer',json.dumps(r))
   finally:s.shutdown();s.server_close();t.join()
  def test_overview_indicators_have_exact_vintage_measure_and_evidence(self):
   rows=overview(DB);self.assertEqual([(r['id'],r['value']) for r in rows],[('unemployment',5.7),('employment',66.4),('hourly',44.86),('jobs',2270691.0)])

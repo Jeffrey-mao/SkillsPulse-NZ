@@ -19,9 +19,9 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.21
+### Latest release — 0.22
 
-Improves chart and comparison integrity: exact source decimals, clearly labelled zoomed or zero-inclusive axes, genuine missing-data gaps, explicit full-series versus selected-window dates and source-linked printable evidence. Incomplete comparisons cannot show misleading bars; failed exports and changed selections clear stale evidence. [First-use workflow guide](docs/USER-WORKFLOW.md).
+Improves bilingual source discovery: employment and unemployment, HLFS and QES, employee and workplace geography, historical index and current annual-change snapshot remain distinct. Search by a catalogue quarter, use actual scope names and review exact statistical definitions; explicitly suggested typo recovery never replaces the current chart. [First-use workflow guide](docs/USER-WORKFLOW.md).
 
 ## Get started
 
@@ -76,7 +76,7 @@ Private preferences, decision workspaces, watches, local backups and optional mo
 - [Indicator discovery](docs/PHASE10-INDICATOR-DISCOVERY.md)
 - [Combined backup & recovery](docs/PHASE10-COMBINED-RECOVERY.md)
 - [Local threshold watch workflow](docs/PHASE9-WATCH.md)
-- [Latest verification and technical limitations](docs/PHASE21-VERIFICATION.md)
+- [Latest verification and technical limitations](docs/PHASE22-VERIFICATION.md)
 
 Historical engineering records and version tags are preserved in Git. The application is tested in isolated local profiles; enterprise customer identity, infrastructure and production deployment require separate controlled validation.
 
