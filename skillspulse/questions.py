@@ -153,9 +153,13 @@ def make_report(a):
     s=a.get('selection');o=a.get('observation');r=a.get('source')
     if s:
         lines+=['','## Interpreted query',f"Indicator: {s['metric']}",f"Scope: {s['scope']} ({s['group']})",f"Adjustment: {s['adjustment']}"+(' (default)' if s['adjustment_defaulted'] else ''),f"Requested period: {s['requested_period']}",f"Source series ID: {s['series_id']}",f"Unit: {s['unit']}",f"Interpretation: {s['caveat']}"]
-    if o:lines+=['','## Published observation',f"Period: {o['period']}",f"Value: {o['value'] if o['value'] is not None else 'not available'}",f"Source status: {o['status']}"]
+    if o:lines+=['','## Published observation',f"Period: {o['period']}",f"Value: {o['value'] if o['value'] is not None else 'not available'}",f"Source status: {o['status']}",f"Original source cell: {o['raw']}"]
     if a['comparisons']:
         lines+=['','## Same-series comparisons']
-        for k,v in a['comparisons'].items():lines.append(f"- {k}: {v['change']:+.5g} {v['unit']} against {v['period']} (comparison value {v['value']})"+(f"; {v['method']}" if 'method' in v else ''))
+        for k,v in a['comparisons'].items():
+            if k=='four_quarter_year_on_year':
+                # Explicitly distinguish summed actual quarters from the headline single observation.
+                lines.append(f"- {k}: sum of four matching actual quarters ending {o['period']}: {v['current_four_quarter_sum']} {s['unit']}; four quarters ending {v['period']}: {v['value']} {s['unit']}; change {v['change']:+.5f} {v['unit']}.")
+            else:lines.append(f"- {k}: {v['change']:+.5f} {v['unit']} against {v['period']} (comparison value {v['value']} {s['unit']}, source status {v['status']})")
     if r:lines+=['','## Evidence',r['title'],f"Published: {r['published']}",f"Source: {r['source_url']}",f"Source file: {r['download_url']}",f"Artifact SHA-256: {r['sha256']}",f"Licence: {r['licence_url']}",r['attribution'],r['notes']]
     return '\n\n'.join(lines)+'\n'

@@ -58,22 +58,30 @@ _MODEL_LOCK=threading.Lock()
 
 def evidence_facts(a):
     if a['status']!='ok':return []
-    s,o=a['selection'],a['observation']; metric=s['metric'];scope=s['scope'];unit=s['unit'];n=o['value'];v=format(n,',.5f').rstrip('0').rstrip('.')
+    s,o=a['selection'],a['observation']; metric=s['metric'];scope=s['scope'];unit=s['unit'];n=o['value'];v=format(n,',')
     facts=[{'id':'latest','period':o['period'],'value':n,'unit':unit,'metric':metric,'scope':scope,'message_en':f'{scope}: {metric}, {o["period"]} = {v} ({unit}).','message_zh':f'{scope}：{o["period"]} 官方公布值为 {v}（{unit}）。'}]
     for key,c in a['comparisons'].items():
         change=c['change'];u=c['unit'];v=f'{change:+.5f}'.rstrip('0').rstrip('.')
         label={'quarter_on_quarter':('Quarter-on-quarter','环比'),'year_on_year':('Same quarter a year earlier','同比'),'four_quarter_year_on_year':('Four matching quarters, year-on-year','四季度合计同比')}[key]
-        facts.append({'id':key,'period':o['period'],'comparison_period':c['period'],'change':change,'unit':u,'metric':metric,'scope':scope,'message_en':f'{label[0]}: {v} {u} compared with {c["period"]}.','message_zh':f'{label[1]}：相较 {c["period"]} 变化 {v} '+('个百分点。' if u=='percentage points' else '%。')})
+        if key=='four_quarter_year_on_year':
+            # These are derived four-quarter sums of the same actual series, not single-quarter observations.
+            current=format(c['current_four_quarter_sum'],',');prior=format(c['value'],',')
+            en=f'Four matching quarters, year-on-year: sum of four actual quarters ending {o["period"]} = {current} {unit}; four quarters ending {c["period"]} = {prior} {unit}; change {v} percent.'
+            zh=f'四季度合计同比：截至 {o["period"]} 的四个实际季度合计 {current}（{unit}）；截至 {c["period"]} 的四个实际季度合计 {prior}（{unit}）；变化 {v}%。'
+        else:
+            en=f'{label[0]}: {v} {u} compared with {c["period"]}.'
+            zh=f'{label[1]}：相较 {c["period"]} 变化 {v} '+('个百分点。' if u=='percentage points' else '%。')
+        facts.append({'id':key,'period':o['period'],'comparison_period':c['period'],'change':change,'unit':u,'metric':metric,'scope':scope,'message_en':en,'message_zh':zh})
     return facts
 
 def insight(db,question,model=None):
     a=answer(db,question);facts=evidence_facts(a)
-    result={'answer':a,'mode':'deterministic','reason':'model_disabled' if model is None else 'query_unsupported','focus':None,'facts':facts}
+    result={'answer':a,'mode':'deterministic','reason':'query_unsupported','focus':None,'facts':facts}
     if not facts:return result
     # Deterministic fallback prioritizes published YoY comparison, never fabricates missing evidence.
     priority=('year_on_year','four_quarter_year_on_year','quarter_on_quarter','latest')
     result['focus']=next(x for x in priority if any(f['id']==x for f in facts))
-    if model is None:return result
+    if model is None:result['reason']='model_disabled';return result
     if not _MODEL_LOCK.acquire(blocking=False):
         result['reason']='model_busy';return result
     try:

@@ -19,9 +19,9 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.19
+### Latest release — 0.20
 
-Improves the Data Trust and explicit local maintenance workflow: included source dates are clearly separate from planned publisher dates, prior metadata checks retain their historical scope, and unavailable reads cannot masquerade as a failed integrity audit. Maintenance clears approval when selecting a different managed snapshot or refreshing status and never assumes a failed operation succeeded. [First-use workflow guide](docs/USER-WORKFLOW.md).
+Improves Ask: exact official figures and source-linked reports are available before optional local AI evidence selection finishes. The model can only select a validated existing observation or comparison; unsupported or suppressed data never invoke inference. Failed or mismatched optional results cannot replace or invent verified values. Original source precision, publication date and both four-quarter aggregate endpoints are explicit. [First-use workflow guide](docs/USER-WORKFLOW.md).
 
 ## Get started
 
@@ -76,7 +76,7 @@ Private preferences, decision workspaces, watches, local backups and optional mo
 - [Indicator discovery](docs/PHASE10-INDICATOR-DISCOVERY.md)
 - [Combined backup & recovery](docs/PHASE10-COMBINED-RECOVERY.md)
 - [Local threshold watch workflow](docs/PHASE9-WATCH.md)
-- [Latest verification and technical limitations](docs/PHASE19-VERIFICATION.md)
+- [Latest verification and technical limitations](docs/PHASE20-VERIFICATION.md)
 
 Historical engineering records and version tags are preserved in Git. The application is tested in isolated local profiles; enterprise customer identity, infrastructure and production deployment require separate controlled validation.
 
