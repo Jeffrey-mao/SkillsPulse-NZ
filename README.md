@@ -2,6 +2,8 @@
 
 A local-first, bilingual labour market explorer with controlled statistical questions, cross-series benchmarks, evidence reports and optional authenticated local AI built from **actual published aggregate data**, with traceable source, licence, revision, and measurement units. Independent prototype, not affiliated with Stats NZ or MBIE.
 
+> Phase 5 corrected Windows listener: the initial candidate could overlap Windows listeners. This increment requires exclusive socket ownership and real authenticated readiness; see [correction](docs/PHASE5-LISTENER-CORRECTION.md).
+
 ## Windows portable | Windows 一键运行
 
 Use the complete verified Windows portable folder, not just an EXE. Double-click `SkillsPulse.exe` to open the application, `Stop SkillsPulse.exe` to stop only its local instance. The optional `SkillsPulse AI.exe` requires a separately downloaded, verified model; it falls back to rules if unavailable. See [Windows build/acceptance guide](docs/WINDOWS-PORTABLE.md). Source-only users can run the Python entry point below.

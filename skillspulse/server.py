@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse,csv,io,json,hmac,re,secrets,sqlite3,threading,time,urllib.parse
+import argparse,csv,io,json,hmac,os,re,secrets,socket,sqlite3,threading,time,urllib.parse
 from dataclasses import dataclass,field
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -20,6 +20,15 @@ class DesktopControl:
     instance:str
     token:str=field(repr=False)
 
+def configure_listener(server,platform=None):
+    # Windows SO_REUSEADDR permits overlapping binds and can route traffic to a different process.
+    # Exclusivity must be set on the listener before bind; never combine with address/port reuse.
+    if (platform or os.name)=='nt':
+        server.allow_reuse_address=False;server.allow_reuse_port=False
+        exclusive=getattr(socket,'SO_EXCLUSIVEADDRUSE',None)
+        if exclusive is None:raise RuntimeError('Windows exclusive listener unavailable')
+        server.socket.setsockopt(socket.SOL_SOCKET,exclusive,1)
+
 class LocalServer(ThreadingHTTPServer):
     daemon_threads=False
     block_on_close=True
@@ -27,6 +36,8 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self,address,handler,lease,workers=24):
         self.lease=lease;self._slots=threading.BoundedSemaphore(workers);self._metrics_lock=threading.Lock();self._workers=workers;self._active=0;self._completed=0;self._shed=0;self._started=time.monotonic();self._elapsed=0.0;self._status={}
         super().__init__(address,handler)
+    def server_bind(self):
+        configure_listener(self);super().server_bind()
     def get_request(self):
         conn,address=super().get_request();conn.settimeout(5);return conn,address
     def process_request(self,request,address):

@@ -1,5 +1,7 @@
 # SkillsPulse NZ · Phase 5 verification report
 
+> Original Phase5 candidate Windows acceptance failed; the [Windows listener correction](PHASE5-LISTENER-CORRECTION.md) supersedes candidate readiness and provides updated 76-test result and actual Windows patch proof. This original candidate report is retained as historical evidence.
+
 **Status:** verified cloud release candidate, Windows native final packaging/actual desktop installation remains an independent gate. Date: 1 January 2027 NZDT. Immutable Phase 4 baseline `bf06229ddebafbfad308dfd8be19c4d8d22b585e`; new changes are incremental, not a rewrite. No paid services, external inference, real company/personal data, public deployment or change to SpeakUp. Licensed aggregate statistical source snapshots are unchanged.
 
 **中文摘要：** 本阶段重点解决“查完数据以后无法保存、恢复与形成决策简报”的问题。现在可将已核验的官方观测值、同口径对比保存至本机工作区，退出/换端口仍可恢复；可下载含数据来源、季度、单位、局限与摘要校验的简报，并通过严格核验合并备份。已出版共同季度才可保存，不显示未经核验的数字。实际测试发现未来无数据可保存、文字对比度不足、损坏文件与双窗口冲突等风险，逐一修复。此软件仍是本地单用户、可验证的专业原型，不能宣称已经企业生产部署。

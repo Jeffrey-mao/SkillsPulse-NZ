@@ -68,6 +68,40 @@ def control_request(state,operation,timeout=2):
     if operation=='shutdown' and data.get('stopping') is not True:raise ValueError('unconfirmed stop')
     return data
 
+class DesktopHandshakeError(RuntimeError):pass
+
+def close_authenticated(server,thread):
+    # Stop only the server object created in this process, never by port or PID.
+    try:
+        if thread.is_alive():server.shutdown()
+        thread.join(timeout=10)
+    finally:server.server_close()
+    if thread.is_alive():raise RuntimeError('local listener did not stop cleanly')
+
+def launch_authenticated(db,port,model):
+    control=DesktopControl(secrets.token_hex(16),secrets.token_urlsafe(32))
+    server=create_server(db,port=port,model=model,control=control)
+    state={'instance':control.instance,'token':control.token,'port':server.server_address[1],'version':VERSION}
+    thread=threading.Thread(target=server.serve_forever,kwargs={'poll_interval':.1},daemon=False)
+    try:thread.start()
+    except BaseException:server.server_close();raise
+    try:
+        # The bound listener must actually return this candidate's identity twice before ready is exposed.
+        # The control client disables proxies and redirects. Retry short startup transients only.
+        consecutive=0
+        for _ in range(6):
+            if not thread.is_alive():break
+            try:
+                info=control_request(state,'ping',timeout=.5)
+                if info.get('model') is not (model is not None):raise ValueError('wrong model state')
+                consecutive+=1
+                if consecutive==2:return server,thread,state
+            except (OSError,ValueError,KeyError,TypeError,AttributeError):consecutive=0
+            time.sleep(.06)
+        raise DesktopHandshakeError('local listener identity could not be verified; no ready state published')
+    except BaseException:
+        close_authenticated(server,thread);raise
+
 def probe(directory):
     state=read_state(directory)
     if state is None:return None
@@ -124,20 +158,19 @@ def start(directory,db,port=8765,no_browser=False,ai=False,runtime=None,weights=
                     model=stack.enter_context(model_session(runtime,weights))
                 except (OSError,ValueError,RuntimeError) as e:
                     log_event(directory,'model_fallback',**error_fields(e));notify('本地 AI 未就绪，已回退到可用的统计分析模式。 / Local AI unavailable; continuing in rules-only mode. See LOCAL-AI.md.',silent=no_browser)
-            control=DesktopControl(secrets.token_hex(16),secrets.token_urlsafe(32))
-            try:server=create_server(db,port=port,model=model,control=control)
-            except OSError as e:
-                if not port_retryable(e,port):raise
-                log_event(directory,'port_fallback',preferred_port=port,**error_fields(e));server=create_server(db,port=0,model=model,control=control)
+            try:server,serving,state=launch_authenticated(db,port,model)
+            except (OSError,DesktopHandshakeError) as e:
+                if not port or isinstance(e,OSError) and not port_retryable(e,port):raise
+                # A failed candidate is already closed. A new loopback socket gets a fresh instance and secret.
+                log_event(directory,'port_fallback',preferred_port=port,**error_fields(e));server,serving,state=launch_authenticated(db,0,model)
             try:
-                actual_port=server.server_address[1]
+                actual_port=state['port'];write_state(directory,state)
                 log_event(directory,'ready',actual_port=actual_port,model=model is not None)
-                write_state(directory,{'instance':control.instance,'token':control.token,'port':actual_port,'version':VERSION})
                 url=f'http://127.0.0.1:{actual_port}';notify('SkillsPulse NZ: '+url,silent=True);open_browser(url,no_browser)
-                try:server.serve_forever()
+                try:serving.join()
                 except KeyboardInterrupt:pass
             finally:
-                server.server_close()
+                close_authenticated(server,serving)
                 if p.exists():p.unlink()
         return 0
     finally:lock.release();log_event(directory,'instance_lease_released')
