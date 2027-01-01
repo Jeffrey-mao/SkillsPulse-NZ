@@ -1,6 +1,6 @@
 """Reviewed local-only combined recovery; never merges or replaces existing state."""
 from __future__ import annotations
-import hashlib,html,hmac,os,secrets,tempfile
+import hashlib,hmac,os,secrets,tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from .evidence import canonical
@@ -10,6 +10,7 @@ from .query_cache import snapshot_signature,SnapshotChanged
 from .workspace import sha,HASH,WorkspaceConflict,WorkspaceUnavailable
 from .workspace_catalog import MAX_CATALOG,validate_catalog,CATALOG_FORMAT,CATALOG_VERSION
 from .watch import MAX_BYTES,document,evaluate,FORMAT as WATCH_FORMAT,VERSION as WATCH_VERSION
+from .decision_brief import records,combined_csv,combined_html
 
 FORMAT='skillspulse-combined-local-backup';VERSION=1
 MAX_RECOVERY=MAX_CATALOG+MAX_BYTES+8192
@@ -164,28 +165,7 @@ class Recovery:
         with self.locked():
             status,p,boards,rules=self._snapshot();self._exact(status,receipt)
             if fmt=='json':return canonical(envelope(p))
-            if fmt!='html':raise ValueError('unknown combined export')
-            return self._html(status,boards,rules)
-    def _html(self,status,boards,rules):
-        h=lambda v:html.escape(str(v),quote=True)
-        parts=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>SkillsPulse NZ combined decision brief</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#15372d;max-width:900px;margin:24px auto;padding:20px}h1,h2{color:#104f3e}article{border-top:1px solid #a4cabb;padding:12px 0;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:7px;border-bottom:1px solid #d4e1db}h2{break-after:avoid}tr{break-inside:avoid}@page{size:A4;margin:15mm}@media print{body{margin:0;padding:0;font-size:11pt}thead{display:table-header-group}}</style></head><body><h1>Combined decision brief · 综合决策报告</h1><p>All saved workspaces and local threshold watches. No forecast, live feed or background notification. Missing is not zero. Historical source revisions remain pinned.</p>',f'<p>Workspace revision {status["workspace_revision"]} · Watch revision {status["watch_revision"]}</p><p>Display SHA-256: {h(status["display_digest"])}</p>']
-        for b in boards['boards']:
-            rows=[self.workspace._verify(i) for i in b['items']]
-            # Reuse existing hardened local report, preserving provenance and unresolved labels.
-            report=self.workspace._html(b,rows,boards['revision']).decode()
-            section=report.split('<main>',1)[1].split('</main>',1)[0]
-            parts.extend([f'<section><h2>Workspace: {h(b["name"])}</h2>',f'<p>{len(rows)} saved evidence items</p>',section,'</section>'])
-        parts.append('<section><h2>Threshold watches · 阈值关注</h2>')
-        if not rules['rules']:parts.append('<p>No saved watches.</p>')
-        for rule in rules['rules']:
-            e=evaluate(self.db,rule)
-            parts.append(f'<article><h3>{h(rule["id"])}</h3><p>{h(rule["operator"])} {h(rule["threshold"])} · {h(e["state"])}</p><p>Baseline reference SHA-256: {h(rule["baseline_digest"])}</p>')
-            for key in ('baseline','latest'):
-                point=e[key]
-                if not point:parts.append(f'<p>{h(key)}: unavailable</p>');continue
-                parts.append(f'<h4>{h(key)}: {h(point["label"])} · {h(point["period"])} · {h(point["value"] if point["value"] is not None else "Unavailable")} {h(point["unit"])} · {h(point["status"])}</h4>')
-                for label,field in [('Metric','metric'),('Adjustment','adjustment'),('Release','release'),('Published','published'),('Official source','source_title'),('Source URL','source_url'),('Licence','licence_url'),('Attribution','attribution'),('Source SHA-256','source_sha256'),('Evidence SHA-256','evidence_sha256'),('Warning','warning_en'),('注意','warning_zh')]:parts.append(f'<p>{h(label)}: {h(point[field])}</p>')
-            parts.append('</article>')
-        parts.append('</section><footer>Use browser Print to save a PDF. Threshold crossing compares only baseline and latest reviewed observations, not intervening periods or a forecast.</footer></body></html>')
-        if self.changed():raise SnapshotChanged('source changed during combined report')
-        return ''.join(parts).encode('utf-8')
+            if fmt not in ('html','csv'):raise ValueError('unknown combined export')
+            groups=records(self.workspace,boards,rules)
+            if self.changed():raise SnapshotChanged('source changed during combined report')
+            return combined_html(status,groups) if fmt=='html' else combined_csv(status,groups)

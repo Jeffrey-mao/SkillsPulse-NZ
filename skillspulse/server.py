@@ -17,6 +17,7 @@ from .workspace_catalog import WorkspaceCatalog,MAX_CATALOG
 from .freshness import SourceFreshness,FreshnessUnavailable,diagnostics_export
 from .watch import WatchCatalog
 from .recovery import Recovery,MAX_RECOVERY
+from .decision_brief import trend_window_csv
 from .preferences import PreferencesStore
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
@@ -101,7 +102,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
     preferences=PreferencesStore(preferences_path)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.10'
+        server_version='SkillsPulse/0.11'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -138,7 +139,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.10','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.11','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -154,7 +155,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.10','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.11','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
                 if path=='/api/preferences':
                     if params:raise ValueError('unexpected preferences parameters')
@@ -165,9 +166,9 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if path=='/api/recovery/export':
                     tokens=self.headers.get_all('X-SkillsPulse-Recovery-CSRF',[])
                     if len(tokens)!=1 or not hmac.compare_digest(tokens[0].encode('utf-8'),recovery.csrf.encode('utf-8')):return self.data({'error':'recovery session authorization required'},403)
-                    if set(params)!={'format','digest'} or params['format'][0] not in {'json','html'}:raise ValueError('exact combined display receipt required')
-                    fmt=params['format'][0];mime='application/json; charset=utf-8' if fmt=='json' else 'text/html; charset=utf-8'
-                    filename='skillspulse-combined-backup.json' if fmt=='json' else 'skillspulse-combined-brief.html'
+                    if set(params)!={'format','digest'} or params['format'][0] not in {'json','html','csv'}:raise ValueError('exact combined display receipt required')
+                    fmt=params['format'][0];mime={'json':'application/json; charset=utf-8','html':'text/html; charset=utf-8','csv':'text/csv; charset=utf-8'}[fmt]
+                    filename={'json':'skillspulse-combined-backup.json','html':'skillspulse-combined-brief.html','csv':'skillspulse-combined-evidence.csv'}[fmt]
                     return self.send_content(200,recovery.export(fmt,params['digest'][0]),mime,{'Content-Disposition':'attachment; filename="'+filename+'"'})
                 if path=='/api/watch':
                     if params:raise ValueError('unexpected watch parameters')
@@ -188,7 +189,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if params:raise ValueError('unexpected parameter')
                     quality=memo_public('quality',lambda:audit(db_path))
                     if path=='/api/freshness':return self.data(freshness.view(quality))
-                    result=diagnostics_export('0.10',quality,freshness,self.server.diagnostics())
+                    result=diagnostics_export('0.11',quality,freshness,self.server.diagnostics())
                     return self.send_content(200,json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2).encode(),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-safe-diagnostics.json"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
@@ -225,6 +226,10 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if path=='/api/catalog':
                     if set(params)!={'release'} or not params['release'][0]:raise ValueError('release required')
                     return self.data(catalog(db_path,params['release'][0]))
+                if path=='/api/trend-window-csv':
+                    if set(params)!={'release','series','start','end'}:raise ValueError('exact trend window required')
+                    payload=trend_window_csv(db_path,*(params[k][0] for k in ('release','series','start','end')))
+                    return self.send_content(200,payload,'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-trend-window.csv"'})
                 if path in {'/api/trend','/api/download'}:
                     if set(params)!={'release','series'} or not all(v[0] for v in params.values()):raise ValueError('release and series required')
                     result=trend(db_path,params['release'][0],params['series'][0])
@@ -234,8 +239,8 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     for o in result['observations']:
                         writer.writerow([release['title'],s['id'],s['label'],o['period'],o['value'] if o['value'] is not None else '',s['unit'],s['adjustment'],o['status'],o['raw'],release['source_url'],release['download_url'],release['sha256'],release['licence_url'],release['attribution']])
                     return self.send_content(200,buf.getvalue().encode('utf-8-sig'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-series.csv"'})
-                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js','/preferences.js','/recovery.js'} and not params:
-                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
+                if path in {'/','/index.html','/app.js','/style.css','/workspace.js','/freshness.js','/watch.js','/preferences.js','/recovery.js','/analyst.js'} and not params:
+                    name={'/':'index.html'}.get(path,path[1:]); mime={'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','workspace.js':'application/javascript; charset=utf-8','freshness.js':'application/javascript; charset=utf-8','watch.js':'application/javascript; charset=utf-8','preferences.js':'application/javascript; charset=utf-8','recovery.js':'application/javascript; charset=utf-8','analyst.js':'application/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name];return self.send_content(200,(STATIC/name).read_bytes(),mime)
                 return self.data({'error':'not found'},404)
             except WorkspaceConflict:return self.data({'error':'workspace changed before export; reload'},409)
             except WorkspaceUnavailable:return self.data({'error':'workspace unavailable; preserve existing file and retry'},503)

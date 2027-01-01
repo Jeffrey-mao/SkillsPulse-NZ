@@ -13,9 +13,9 @@ A local-first bilingual analytics application for exploring official workforce a
 - **Protect local work:** persistent interface preferences, combined verified backup and explicit recovery into a pristine destination, and reviewed source maintenance. No automatic overwrite.
 - **Optional local AI:** source-bound evidence selection with validated numeric results and a deterministic fallback; no generated statistics or required paid model.
 
-### Latest release — 0.10
+### Latest release — 0.11
 
-A clearer analyst dashboard with exact selected-source context, bilingual metric and industry discovery, explicit saved-observation states and direct evidence navigation. Local language preferences now survive listener-port changes. Combined backup and printable decision briefs reduce recovery friction while preserving previous workspace formats.
+A focused analyst workspace keeps exact indicator selection, source caveats, period-window charts and data tables together. Bilingual catalogue filtering, compatible comparisons, and source-bound CSV and printable decision briefs reduce the effort of producing reviewable analysis. Local state and previous saved work remain supported.
 
 ## Get started
 
