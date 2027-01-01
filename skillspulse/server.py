@@ -12,7 +12,8 @@ from .refresh import schedule
 from .overview import overview
 from .evidence import decorate,digest,proof,check_proof
 from .leases import FileLease,db_lease_path
-from .workspace import Workspace,WorkspaceConflict,WorkspaceUnavailable,MAX_BACKUP
+from .workspace import WorkspaceConflict,WorkspaceUnavailable
+from .workspace_catalog import WorkspaceCatalog,MAX_CATALOG
 ROOT=Path(__file__).resolve().parents[1]; STATIC=ROOT/'static'
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ class LocalServer(ThreadingHTTPServer):
         try:super().server_close()
         finally:self.lease.release()
 
-def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None):
+def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,workers=24,workspace_path=None,legacy_workspace_path=None):
     db_path=Path(db_path).resolve()
     if not db_path.is_file():raise FileNotFoundError('Database missing; run python -m skillspulse.import_data')
     if host not in {'127.0.0.1','localhost'}:raise ValueError('Server is IPv4 loopback only')
@@ -86,10 +87,10 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             payload=memo[name]
         return json.loads(payload)
 
-    workspace=Workspace(db_path,workspace_path,changed)
+    workspace=WorkspaceCatalog(db_path,workspace_path,legacy_workspace_path,changed)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version='SkillsPulse/0.5'
+        server_version='SkillsPulse/0.6'
         def log_message(self,fmt,*args): pass
         def send_content(self,code,body,mime,headers=None):
             # A local instance is one approved snapshot. Refuse a changed file instead of serving stale cached statistics.
@@ -126,7 +127,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
-                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.5','model':model is not None})
+                    return self.data({'app':'SkillsPulseNZ','protocol':1,'instance':control.instance,'version':'0.6','model':model is not None})
                 if path in {'/api/question','/api/report'}:
                     allowed=({'q'},) if path=='/api/question' else ({'q'},{'q','digest'},{'q','digest','focus','proof'})
                     if set(params) not in allowed or not params['q'][0] or len(params['q'][0])>400:raise ValueError('one bounded question required')
@@ -142,15 +143,15 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     return self.send_content(200,report.encode('utf-8'),'text/markdown; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-statistical-report.md"'})
                 if path=='/api/health':
                     if params:raise ValueError('unexpected parameter')
-                    result={'version':'0.5','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
+                    result={'version':'0.6','loopback_only':True,'database_ready':not changed() and bool(list_releases(db_path)),'model_configured':model is not None,'diagnostics':self.server.diagnostics(),'retention':'aggregate in-memory process metrics only; no questions, addresses, tokens or persistent usage logs'}
                     return self.data(result,200 if result['database_ready'] else 503)
                 if path in {'/api/workspace','/api/workspace/export'}:
                     if path=='/api/workspace':
                         if params:raise ValueError('unexpected parameter')
                         return self.data(workspace.view())
-                    if set(params)!={'format','revision'} or params['format'][0] not in {'json','md'} or not re.fullmatch(r'[0-9]{1,16}',params['revision'][0]):raise ValueError('workspace export format or revision')
-                    fmt=params['format'][0];payload=workspace.export(fmt,int(params['revision'][0]));mime='application/json; charset=utf-8' if fmt=='json' else 'text/markdown; charset=utf-8'
-                    return self.send_content(200,payload,mime,{'Content-Disposition':'attachment; filename="skillspulse-workspace.'+fmt+'"'})
+                    if set(params) not in ({'format','revision'},{'format','revision','board'}) or params['format'][0] not in {'json','json-all','md','csv','html'} or not re.fullmatch(r'[0-9]{1,16}',params['revision'][0]):raise ValueError('workspace export format or revision')
+                    fmt=params['format'][0];payload=workspace.export(fmt,int(params['revision'][0]),params.get('board',[None])[0]);mime={'json':'application/json; charset=utf-8','json-all':'application/json; charset=utf-8','md':'text/markdown; charset=utf-8','csv':'text/csv; charset=utf-8','html':'text/html; charset=utf-8'}[fmt];filename='skillspulse-workspaces.json' if fmt=='json-all' else 'skillspulse-workspace.'+fmt
+                    return self.send_content(200,payload,mime,{'Content-Disposition':'attachment; filename="'+filename+'"'})
                 if path=='/api/overview':
                     if params:raise ValueError('unexpected parameter')
                     return self.data(memo_public('overview',lambda:overview(db_path)))
@@ -210,7 +211,7 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
             try:
                 if len(self.headers.get_all('Content-Length',[]))!=1:return self.data({'error':'one Content-Length required'},400)
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=(MAX_BACKUP+4096 if is_workspace else 4096):return self.data({'error':'invalid body length'},413)
+                if not 1<=n<=(2*MAX_CATALOG+8192 if is_workspace else 4096):return self.data({'error':'invalid body length'},413)
                 self.connection.settimeout(5)
                 body=strict_json(self.rfile.read(n))
                 if is_workspace:return self.data(workspace.mutate(body))

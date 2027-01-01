@@ -10,3 +10,7 @@ artifacts/
 workspace-v1.json
 workspace-v1.lock
 .skillspulse-workspace-*.tmp
+
+workspaces-v2.json
+workspaces-v2.lock
+.skillspulse-workspaces-*.tmp
