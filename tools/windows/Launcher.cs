@@ -8,8 +8,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Local evidence-based New Zealand labour market explorer")]
 [assembly: AssemblyCompany("SkillsPulse NZ")]
 [assembly: AssemblyProduct("SkillsPulse NZ")]
-[assembly: AssemblyVersion("0.18.0.0")]
-[assembly: AssemblyFileVersion("0.18.0.0")]
+[assembly: AssemblyVersion("0.19.0.0")]
+[assembly: AssemblyFileVersion("0.19.0.0")]
 
 internal static class Launcher {
     // No shell execution or arbitrary input: only the packaged Python executable and known operations.

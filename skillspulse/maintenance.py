@@ -4,6 +4,7 @@ import argparse,datetime,hmac,json,re,secrets,sqlite3,threading,webbrowser
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from .import_data import ROOT,file_sha
+from .db import connect
 from .leases import FileLease,LeaseBusy,db_lease_path,state_base,fingerprint
 from .refresh import stage,schedule
 from .review import prepare_review,write_review,read_review,activate_reviewed,rollback_reviewed
@@ -38,8 +39,8 @@ class Maintenance:
   for p in sorted(self.db.parent.glob(prefix+'*.sqlite3')):
    i=p.name.removeprefix(prefix).removesuffix('.sqlite3')
    if ID.fullmatch(i) and not p.is_symlink() and p.is_file():
-    result.append({'id':i,'kind':kind,'bytes':p.stat().st_size,'created_utc':datetime.datetime.fromtimestamp(p.stat().st_mtime,datetime.timezone.utc).isoformat(timespec='seconds')})
-  return result
+    st=p.stat();result.append((st.st_mtime_ns,i,{'id':i,'kind':kind,'bytes':st.st_size,'created_utc':datetime.datetime.fromtimestamp(st.st_mtime,datetime.timezone.utc).isoformat(timespec='seconds')}))
+  return [row for _,_,row in sorted(result)]
  def _capacity(self):
   if len(self._list('candidate'))+len(self._list('backup'))>=LIMIT:raise ValueError('managed snapshot limit reached; retain backups and consult the operator guide')
  def _busy(self):
@@ -47,8 +48,18 @@ class Maintenance:
    with FileLease(db_lease_path(self.db)):return False
   except LeaseBusy:return True
  def status(self):
-  busy=self._busy()
-  return {'target_busy':busy,'target_sha256':None if busy else file_sha(self.db),'candidates':self._list('candidate'),'backups':self._list('backup'),'calendar':schedule(datetime.datetime.now(datetime.timezone.utc).date()),'network_download':False,'automatic_activation':False,'limit':LIMIT}
+  busy=False;current_sha=None;current=None;readable=None;date=datetime.datetime.now(datetime.timezone.utc).date()
+  try:
+   with FileLease(db_lease_path(self.db)):
+    current_sha=file_sha(self.db)
+    try:
+     # A stopped-target read only, not a claim of deep source reconciliation or freshness.
+     with connect(self.db,read_only=True) as c:
+      row=c.execute('SELECT count(DISTINCT a.dataset),max(r.published),max(o.period) FROM active a JOIN releases r ON r.id=a.release_id LEFT JOIN observations o ON o.release_id=r.id').fetchone()
+      current={'active_releases':row[0],'latest_publication_date':row[1],'latest_included_period':row[2]};readable=True
+    except sqlite3.Error:readable=False
+  except LeaseBusy:busy=True
+  return {'target_busy':busy,'target_sha256':current_sha,'current_readable':readable,'current_snapshot':current,'calendar_as_of_utc':date.isoformat(),'candidates':self._list('candidate'),'backups':self._list('backup'),'calendar':schedule(date),'network_download':False,'automatic_activation':False,'limit':LIMIT}
  def stage(self):
   with self.lock:
    if self.stopping:raise LeaseBusy('maintenance is stopping')
@@ -96,7 +107,7 @@ class Maintenance:
 def make_server(maintenance,token):
  if not isinstance(token,str) or not DIGEST.fullmatch(token):raise ValueError('invalid console token')
  class Handler(BaseHTTPRequestHandler):
-  server_version='SkillsPulseMaintenance/0.18'
+  server_version='SkillsPulseMaintenance/0.19'
   def log_message(self,*args):pass
   def response(self,code,body,mime='application/json; charset=utf-8',download=False):
    if not isinstance(body,bytes):body=json.dumps(body,ensure_ascii=False,allow_nan=False).encode()
@@ -157,7 +168,7 @@ def main(argv=None):
   maintenance=Maintenance(a.db,a.raw);token=secrets.token_hex(32);server=make_server(maintenance,token)
   directory=state_base()/('maintenance-session-'+fingerprint(maintenance.db));url=f'http://127.0.0.1:{server.server_port}'
   if directory.is_symlink():raise ValueError('local maintenance state directory is unsafe')
-  write_state(directory,{'url':url,'token':token,'version':'0.18'});record=directory/'state.json'
+  write_state(directory,{'url':url,'token':token,'version':'0.19'});record=directory/'state.json'
   if not a.no_browser:webbrowser.open(url+'#'+token)
   server.serve_forever()
  except KeyboardInterrupt:pass

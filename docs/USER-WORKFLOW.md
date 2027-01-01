@@ -30,3 +30,7 @@ The [demonstration result](examples/README.md) contains a public-only actual scr
 ### Returning to threshold watches
 
 Open **Watch** and review saved rules and the current-session local review time separately from each point’s quarter and official publication date. Existing rules apply across all your local workspaces; the current workspace controls only the baseline picker. Review latest approved snapshot reads the installed data, not publishers. If a review fails, old numerical results are withheld until retry; use **Data trust** to review planned releases and explicit update procedures. Changing a baseline clears the previously entered threshold, so review the new unit and re-enter the intended level. An unchanged or missing later quarter is not a newly arrived alert.
+
+### Reviewing data status and explicit maintenance
+
+Data Trust distinguishes the actual included official publication and coverage from the planned future publisher calendar. A status read or publisher metadata failure is not evidence of data corruption, absence or an updated release. Read-only metadata checks never activate new statistics. In the independent local maintenance console, stop the target application, select the exact candidate or known-good backup and inspect the full review; changing selection or refreshing status clears the previous approval. An unconfirmed operation must be reconciled before trying again. Existing workspaces and backup snapshots remain separate.
