@@ -191,6 +191,10 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                     if path=='/api/workspace':
                         if params:raise ValueError('unexpected parameter')
                         return self.data(workspace.view())
+                    if params.get('format')==['csv-view']:
+                        if set(params)!={'format','revision','board','items'} or not re.fullmatch(r'[0-9]{1,16}',params['revision'][0]):raise ValueError('exact current-view export selection required')
+                        payload=workspace.export('csv-view',int(params['revision'][0]),params['board'][0],params['items'][0].split(','))
+                        return self.send_content(200,payload,'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="skillspulse-workspace-view.csv"'})
                     if set(params) not in ({'format','revision'},{'format','revision','board'}) or params['format'][0] not in {'json','json-all','md','csv','html'} or not re.fullmatch(r'[0-9]{1,16}',params['revision'][0]):raise ValueError('workspace export format or revision')
                     fmt=params['format'][0];payload=workspace.export(fmt,int(params['revision'][0]),params.get('board',[None])[0]);mime={'json':'application/json; charset=utf-8','json-all':'application/json; charset=utf-8','md':'text/markdown; charset=utf-8','csv':'text/csv; charset=utf-8','html':'text/html; charset=utf-8'}[fmt];filename='skillspulse-workspaces.json' if fmt=='json-all' else 'skillspulse-workspace.'+fmt
                     return self.send_content(200,payload,mime,{'Content-Disposition':'attachment; filename="'+filename+'"'})
