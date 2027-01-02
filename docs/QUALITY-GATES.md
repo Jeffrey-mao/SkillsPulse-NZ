@@ -23,10 +23,10 @@ If data, browser or runtime changes, rerun the relevant unit/real-browser tests 
 
 ## Immutable candidate evidence
 
-Commit the candidate; verify status is clean. Keep outputs outside the source tree. To bind a source-only ZIP to an exact clean commit:
+Commit the candidate; verify status is clean. Keep outputs outside the source tree. Explicitly disable Git line-ending conversion during source-archive creation so Windows and Linux compare original committed bytes, not a converted checkout. To bind a source-only ZIP to an exact clean commit:
 
     python -m tools.quality_gate --receipt ../public-quality.json
-    git archive --format=zip --output=../candidate-source.zip HEAD
+    git -c core.autocrlf=false -c core.eol=lf archive --format=zip --output=../candidate-source.zip HEAD
     python -m tools.release_evidence --kind source --package ../candidate-source.zip --gate-receipt ../public-quality.json --output ../source-evidence.json
 
 For a portable ZIP, use the same command with kind portable. It requires exact app/docs/launcher source bytes from the committed tree, the complete manifest, compiled status, reviewed data files and the independently pinned runtime file catalogue. A staging ZIP must be marked uncompiled; after building the native launchers the complete final manifest must include their byte sizes/hashes and set launcher_compiled to true. The checker refuses source/manifest mismatch and unexpected files. It records the whole package SHA-256 and each SQLite/raw data file identity. It neither compiles the launchers nor asserts their runtime behavior or independently reconciles data. Keep full data reconciliation, Windows actual-device output and reviewer approval separately against that same package hash before release. Record untested lanes explicitly, do not mark them passed.

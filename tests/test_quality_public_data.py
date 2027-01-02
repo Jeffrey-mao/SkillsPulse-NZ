@@ -1,12 +1,12 @@
 """Offline integrity on five redistributable, reviewed sources; not a full Stats NZ snapshot."""
 import hashlib
+from http.client import HTTPConnection
 import json
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from urllib.parse import urlencode
-from urllib.request import build_opener, ProxyHandler
 
 from skillspulse import import_data
 from skillspulse.db import import_release, list_releases
@@ -62,24 +62,36 @@ class PublicDataGate(unittest.TestCase):
                                freshness_path=state/'freshness.json', preferences_path=state/'preferences.json')
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        origin = f'http://127.0.0.1:{server.server_port}'
-        opener = build_opener(ProxyHandler({}))
+        host, port = server.server_address
+        self.assertEqual(host, '127.0.0.1')
         query = urlencode({'q': 'Waikato job advertisement index in the fourth quarter of 2025'})
+
+        def fetch(path):
+            # Connect straight to this disposable listener; no proxy or global URL handler.
+            conn = HTTPConnection(host, port, timeout=5)
+            try:
+                conn.request('GET', path)
+                response = conn.getresponse()
+                body = response.read()
+                self.assertEqual(response.status, 200, body[:500].decode('utf-8', errors='replace'))
+                return response.headers, body
+            finally:
+                conn.close()
+
         try:
-            with opener.open(origin + '/', timeout=5) as response:
-                self.assertEqual(response.status, 200)
-                self.assertIn(b'SkillsPulse', response.read())
-            with opener.open(origin + '/api/question?' + query, timeout=5) as response:
-                result = json.load(response)
-                self.assertEqual(result['observation']['value'], 191.3)
-                self.assertEqual(result['observation']['period'], '2025-Q4')
-                self.assertEqual(result['source']['dataset'], 'mbie-historical-region')
-                self.assertEqual(result['source']['sha256'], import_data.FIGURE_TABLES['region']['sha'])
-            with opener.open(origin + '/api/report?' + query, timeout=5) as response:
-                self.assertIn('attachment', response.headers['Content-Disposition'])
-                report = response.read().decode('utf-8-sig')
-                self.assertIn('191.3', report)
-                self.assertIn(result['source']['sha256'], report)
+            _, body = fetch('/')
+            self.assertIn(b'SkillsPulse', body)
+            _, body = fetch('/api/question?' + query)
+            result = json.loads(body)
+            self.assertEqual(result['observation']['value'], 191.3)
+            self.assertEqual(result['observation']['period'], '2025-Q4')
+            self.assertEqual(result['source']['dataset'], 'mbie-historical-region')
+            self.assertEqual(result['source']['sha256'], import_data.FIGURE_TABLES['region']['sha'])
+            headers, body = fetch('/api/report?' + query)
+            self.assertIn('attachment', headers['Content-Disposition'])
+            report = body.decode('utf-8-sig')
+            self.assertIn('191.3', report)
+            self.assertIn(result['source']['sha256'], report)
         finally:
             server.shutdown()
             server.server_close()

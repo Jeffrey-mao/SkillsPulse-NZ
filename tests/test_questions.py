@@ -25,6 +25,15 @@ class QuestionsFixture(unittest.TestCase):
   self.assertEqual(self.ask('NZ unemployment rate in the first quarter of 2027')['status'],'unavailable')
   self.assertEqual(self.ask('NZ unemployment rate in the third quarter of 2025 and third quarter of 2026')['reason'],'period')
   self.assertNotEqual(self.ask('NZ unemployment rate in the third fiscal quarter of 2026')['status'],'ok')
+ def test_single_quarter_is_not_a_range(self):
+  for phrase in ('from the third quarter of 2025 to now','since Q3 2025','between the third quarter of 2025 and today','Q3 2025 through today','from 2025 Q3','从2025年第三季度至今'):
+   with self.subTest(phrase=phrase):
+    a=self.ask('NZ unemployment rate '+phrase)
+    self.assertEqual(a['reason'],'period');self.assertIsNone(a['observation'])
+  for phrase in ('as of the third quarter of 2025','from Stats NZ in the third quarter of 2025','from Stats NZ 2025 Q3'):
+   with self.subTest(phrase=phrase):
+    a=self.ask('NZ unemployment rate '+phrase)
+    self.assertEqual(a['status'],'ok');self.assertEqual(a['observation']['value'],5.2);self.assertEqual(a['observation']['period'],'2025-Q3')
  def test_mean_not_median_or_salary(self):
   self.assertEqual(self.ask('新西兰最新平均时薪')['observation']['value'],44.86)
   for q in ['median hourly earnings','doctor salary','IT行业薪资','average hourly earnings for doctors','minimum wage','average hourly earnings Waikato']:

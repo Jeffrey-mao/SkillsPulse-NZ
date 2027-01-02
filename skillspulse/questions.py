@@ -53,20 +53,27 @@ def quarter_back(period,n):
 
 def parse_period(text):
     quarters=[]
-    def add(m):quarters.append(f'{m[1]}-Q{m[2]}');return ' '
+    marker="__skillspulse_quarter__"
+    if marker in text:return text,None,False
+    placeholder=" "+marker+" "
+    def add(m):quarters.append(f'{m[1]}-Q{m[2]}');return placeholder
     text=re.sub(r'(?<!\d)(\d{4})\s*[- ]?q\s*([1-4])(?!\d)',add,text)
-    def reverse(m):quarters.append(f'{m[2]}-Q{m[1]}');return ' '
+    def reverse(m):quarters.append(f'{m[2]}-Q{m[1]}');return placeholder
     text=re.sub(r'(?<![a-z0-9])q\s*([1-4])\s+(\d{4})(?!\d)',reverse,text)
     ordinals={'first':1,'second':2,'third':3,'fourth':4}
-    def verbal(m):quarters.append(f'{m[2]}-Q{ordinals[m[1]]}');return ' '
+    def verbal(m):quarters.append(f'{m[2]}-Q{ordinals[m[1]]}');return placeholder
     text=re.sub(r'(?<![a-z0-9])(first|second|third|fourth)\s+quarter\s+(?:of\s+)?(\d{4})(?!\d)',verbal,text)
-    def cn(m):quarters.append(f'{m[1]}-Q'+str('一二三四'.find(m[2])+1 if m[2] in '一二三四' else int(m[2])));return ' '
+    def cn(m):quarters.append(f'{m[1]}-Q'+str('一二三四'.find(m[2])+1 if m[2] in '一二三四' else int(m[2])));return placeholder
     text=re.sub(r'(\d{4})\s*年?\s*第?\s*([一二三四1-4])\s*(?:个)?\s*季度',cn,text)
-    def month(m):quarters.append(f'{m[1]}-Q'+str(int(m[2])//3));return ' '
+    def month(m):quarters.append(f'{m[1]}-Q'+str(int(m[2])//3));return placeholder
     text=re.sub(r'(\d{4})\s*年\s*(3|6|9|12)\s*月(?:季度)?',month,text)
     months={'march':1,'june':2,'september':3,'december':4,'mar':1,'jun':2,'sep':3,'sept':3,'dec':4}
-    def en(m):quarters.append(f'{m[2]}-Q{months[m[1]]}');return ' '
+    def en(m):quarters.append(f'{m[2]}-Q{months[m[1]]}');return placeholder
     text=re.sub(r'\b(march|june|september|december|mar|jun|sep|sept|dec)\s+(\d{4})\b',en,text)
+    # A dated point is not the answer to an open-ended interval.
+    # Keep the marker until range grammar is checked, then restore the normal whitespace.
+    if quarters and re.search(r'\b(?:from|since|between)\s+(?:the\s+)?'+marker+r'\b|\b'+marker+r'\s+(?:to|through|until|till|onwards?)\b|\b'+marker+r'\s+(?:and|or)\s+(?:now|today|present|current|latest)\b|(?:从|自)\s*'+marker+r'|'+marker+r'\s*(?:至今|到现在|到今天|至现在|至今天)',text):return text,None,False
+    text=text.replace(marker,' ')
     if len(quarters)>1 or re.search(r'\b\d{4}\b|\d{4}\s*年|next\s+(year|quarter)|forecast|predict|未来|明年|预测|季度末',text):return text,None,False
     return text,quarters[0] if quarters else None,True
 
@@ -82,10 +89,10 @@ def answer(db,question):
     metric=metrics[0];dataset=METRICS[metric][0]
     # Interpret publisher/survey qualifiers before aliases such as NZ (geography).
     # A source explicitly requested by the reader must not be silently replaced.
+    text,period,valid=parse_period(text)
     text,sources=remove_phrases(text,[('statistics new zealand','stats'),('stats new zealand','stats'),('stats nz','stats'),('新西兰统计局','stats'),('hlfs','hlfs'),('qes','qes'),('mbie','mbie'),('figure.nz','figure')])
     allowed={'stats-bed':{'stats'},'stats-lms':{'stats','qes'} if metric=='Average ordinary-time hourly earnings' else {'stats','hlfs'},'historical':{'mbie','figure'},'mbie-report-snapshot':{'mbie'}}[dataset]
     if any(source not in allowed for source in sources):return problem('source')
-    text,period,valid=parse_period(text)
     if not valid:return problem('period')
     text,adjusts=remove_phrases(text,[(a,k) for k,aliases in ADJUST.items() for a in aliases])
     if len(adjusts)>1:return problem('adjustment')

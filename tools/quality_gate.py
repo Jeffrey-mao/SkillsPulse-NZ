@@ -61,6 +61,7 @@ def main():
         'tests.test_questions.QuestionsFixture.test_mean_not_median_or_salary',
         'tests.test_questions.QuestionsFixture.test_report_has_evidence',
         'tests.test_questions.QuestionsFixture.test_english_written_calendar_quarters',
+        'tests.test_questions.QuestionsFixture.test_single_quarter_is_not_a_range',
         'tests.test_quality_public_data',
         'tests.test_release_evidence',
     ])
