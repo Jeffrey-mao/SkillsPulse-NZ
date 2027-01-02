@@ -166,10 +166,18 @@ class WorkspaceCatalog(Workspace):
                     d['revision']+=1;validate_catalog(d);result=self._view(d);self._save(d);return result
                 return self._view(d)
         except (LeaseBusy,OSError) as e:raise WorkspaceUnavailable('workspace unavailable; retry when other operations complete') from e
-    def export(self,format,revision,board_id=None):
+    def export(self,format,revision,board_id=None,item_ids=None):
         with self._lock:
             d,legacy=self._load();b=active(d)
             if not integer(revision) or revision!=d['revision'] or board_id is not None and board_id!=b['id']:raise WorkspaceConflict('workspace changed before export')
+            if format=='csv-view':
+                if board_id!=b['id'] or not isinstance(item_ids,list) or not 1<=len(item_ids)<=MAX_ITEMS or not all(id_ok(i) for i in item_ids) or len(set(item_ids))!=len(item_ids):raise ValueError('exact visible item selection required')
+                by_id={i['id']:i for i in b['items']}
+                if any(i not in by_id for i in item_ids):raise WorkspaceConflict('visible reference changed before export')
+                # Only the explicitly displayed references, in displayed order. Reverify each.
+                rows=[self._verify(by_id[i]) for i in item_ids]
+                return self._csv(b,rows,d['revision'],view_total=len(b['items']))
+            if item_ids is not None:raise ValueError('visible references only supported for current-view CSV')
             if format=='json':return canonical({'format':FORMAT,'version':VERSION,'items':b['items']})
             if format=='json-all':return canonical({'format':CATALOG_FORMAT,'version':CATALOG_VERSION,'active_id':d['active_id'],'boards':d['boards']})
             rows=[self._verify(i) for i in b['items']]
@@ -196,12 +204,15 @@ class WorkspaceCatalog(Workspace):
                 rows.append(base|{'metric':e['metric'],'group':e['group'],'scope':x['label'],'value':x['value'],'unit':e['unit'],'adjustment':e['adjustment'],'source_status':x['status'],'source_raw':x['raw'],'release_title':s['title'],'published':s['published'],'source_url':s['source_url'],'source_sha256':s['sha256'],'licence':s['licence_url'],'attribution':s['attribution'],'caveat':x['caveat'],'warning':e['warning_en'],'warning_zh':e['warning_zh'],'series_id':x['id'],'source_locator':x['source_locator'],'source_dataset':s['dataset']})
         return rows
 
-    def _csv(self,board,items,revision=None):
+    def _csv(self,board,items,revision=None,view_total=None):
         # Keep all original column names and order for existing CSV consumers.
         cols=['workspace','board_id','item_id','kind','quarter','metric','group','scope','value','unit','adjustment','source_status','source_raw','release_id','release_title','published','source_url','source_sha256','evidence_sha256','licence','attribution','caveat','warning','evidence_state']
         cols+=['series_id','source_locator','source_dataset','saved_at','workspace_revision','item_number','selected_count','numeric_count','coverage','warning_zh']
+        if view_total is not None:cols+=['export_scope','exported_item_count','workspace_item_count']
         out=io.StringIO(newline='');w=csv.writer(out);w.writerow(cols)
-        for r in self._handoff_rows(board,items,revision):w.writerow(safe_cell(r.get(k)) for k in cols)
+        for r in self._handoff_rows(board,items,revision):
+            if view_total is not None:r|={'export_scope':'current_view','exported_item_count':len(items),'workspace_item_count':view_total}
+            w.writerow(safe_cell(r.get(k)) for k in cols)
         return out.getvalue().encode('utf-8-sig')
 
     def _markdown(self,board,items,revision):
