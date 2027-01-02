@@ -64,6 +64,7 @@ def main():
         'tests.test_questions.QuestionsFixture.test_single_quarter_is_not_a_range',
         'tests.test_quality_public_data',
         'tests.test_release_evidence',
+        'tests.test_workspace_view_export',
     ])
     expected = suite.countTestCases()
     result = unittest.TextTestRunner(verbosity=2).run(suite)
