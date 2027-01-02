@@ -17,6 +17,14 @@ class QuestionsFixture(unittest.TestCase):
   a=self.ask('怀卡托2026年第三季度失业率');self.assertEqual(a['status'],'missing');self.assertIsNone(a['observation']['value']);self.assertEqual(a['observation']['period'],'2026-Q3')
  def test_specific_past_and_no_data(self):
   self.assertEqual(self.ask('NZ unemployment rate 2025 Q3')['observation']['value'],5.2);self.assertEqual(self.ask('unemployment rate 2027 Q1')['status'],'unavailable')
+ def test_english_written_calendar_quarters(self):
+  for phrase in ('third quarter of 2026','third quarter 2026','Q3 2026'):
+   with self.subTest(phrase=phrase):
+    a=self.ask(f'What was the unemployment rate in New Zealand in the {phrase}?')
+    self.assertEqual(a['status'],'ok');self.assertEqual(a['observation']['period'],'2026-Q3');self.assertEqual(a['observation']['value'],5.7)
+  self.assertEqual(self.ask('NZ unemployment rate in the first quarter of 2027')['status'],'unavailable')
+  self.assertEqual(self.ask('NZ unemployment rate in the third quarter of 2025 and third quarter of 2026')['reason'],'period')
+  self.assertNotEqual(self.ask('NZ unemployment rate in the third fiscal quarter of 2026')['status'],'ok')
  def test_mean_not_median_or_salary(self):
   self.assertEqual(self.ask('新西兰最新平均时薪')['observation']['value'],44.86)
   for q in ['median hourly earnings','doctor salary','IT行业薪资','average hourly earnings for doctors','minimum wage','average hourly earnings Waikato']:

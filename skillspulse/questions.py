@@ -57,6 +57,9 @@ def parse_period(text):
     text=re.sub(r'(?<!\d)(\d{4})\s*[- ]?q\s*([1-4])(?!\d)',add,text)
     def reverse(m):quarters.append(f'{m[2]}-Q{m[1]}');return ' '
     text=re.sub(r'(?<![a-z0-9])q\s*([1-4])\s+(\d{4})(?!\d)',reverse,text)
+    ordinals={'first':1,'second':2,'third':3,'fourth':4}
+    def verbal(m):quarters.append(f'{m[2]}-Q{ordinals[m[1]]}');return ' '
+    text=re.sub(r'(?<![a-z0-9])(first|second|third|fourth)\s+quarter\s+(?:of\s+)?(\d{4})(?!\d)',verbal,text)
     def cn(m):quarters.append(f'{m[1]}-Q'+str('一二三四'.find(m[2])+1 if m[2] in '一二三四' else int(m[2])));return ' '
     text=re.sub(r'(\d{4})\s*年?\s*第?\s*([一二三四1-4])\s*(?:个)?\s*季度',cn,text)
     def month(m):quarters.append(f'{m[1]}-Q'+str(int(m[2])//3));return ' '
