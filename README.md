@@ -104,3 +104,5 @@ python -m skillspulse.refresh check --deep
 ```
 
 Optional browser verification uses installed Playwright/Chromium. See the latest verification report for reproducible test details. The synthetic tenant identity/backup experiments require separate dependencies documented in their technical test files and are **not** part of the portable desktop runtime.
+
+For maintainers, the [engineering quality and release gates](docs/QUALITY-GATES.md) explain the reusable public-source checks, the separate full Windows acceptance and commit/package-bound evidence.

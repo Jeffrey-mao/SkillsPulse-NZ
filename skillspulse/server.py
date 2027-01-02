@@ -142,7 +142,9 @@ def create_server(db_path,host='127.0.0.1',port=8765,model=None,control=None,wor
                 url=urllib.parse.urlsplit(self.path);path=url.path
                 if url.scheme or url.netloc or not path.startswith('/') or url.fragment:raise ValueError('invalid request path')
                 if path.startswith('/api/') and not path.startswith(('/api/desktop/','/api/health')) and changed():return self.data({'error':'database snapshot changed; stop and verify before restarting'},503)
-                params=urllib.parse.parse_qs(url.query,strict_parsing=True,keep_blank_values=True,max_num_fields=5 if path=='/api/compare-change-csv' else 4)
+                # Python 3.10's strict parser raises on an empty query string; an absent
+                # query means no parameters. Nonempty queries remain strictly validated.
+                params=urllib.parse.parse_qs(url.query,strict_parsing=True,keep_blank_values=True,max_num_fields=5 if path=='/api/compare-change-csv' else 4) if url.query else {}
                 if any(len(v)!=1 for v in params.values()):raise ValueError('duplicate parameter')
                 if path=='/api/desktop/ping':
                     if params or not self.desktop_authorized():return self.data({'error':'desktop authorization required'},403)
