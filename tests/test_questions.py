@@ -26,7 +26,7 @@ class QuestionsFixture(unittest.TestCase):
   self.assertEqual(self.ask('NZ unemployment rate in the third quarter of 2025 and third quarter of 2026')['reason'],'period')
   self.assertNotEqual(self.ask('NZ unemployment rate in the third fiscal quarter of 2026')['status'],'ok')
  def test_single_quarter_is_not_a_range(self):
-  for phrase in ('from the third quarter of 2025 to now','since Q3 2025','between the third quarter of 2025 and today','Q3 2025 through today','from 2025 Q3','从2025年第三季度至今'):
+  for phrase in ('from the third quarter of 2025 to now','since Q3 2025','between the third quarter of 2025 and today','Q3 2025 through today','from 2025 Q3','third quarter of 2025 - now','third quarter of 2025 – today','2025 Q3 — the present','从2025年第三季度至今'):
    with self.subTest(phrase=phrase):
     a=self.ask('NZ unemployment rate '+phrase)
     self.assertEqual(a['reason'],'period');self.assertIsNone(a['observation'])

@@ -72,7 +72,7 @@ def parse_period(text):
     text=re.sub(r'\b(march|june|september|december|mar|jun|sep|sept|dec)\s+(\d{4})\b',en,text)
     # A dated point is not the answer to an open-ended interval.
     # Keep the marker until range grammar is checked, then restore the normal whitespace.
-    if quarters and re.search(r'\b(?:from|since|between)\s+(?:the\s+)?'+marker+r'\b|\b'+marker+r'\s+(?:to|through|until|till|onwards?)\b|\b'+marker+r'\s+(?:and|or)\s+(?:now|today|present|current|latest)\b|(?:从|自)\s*'+marker+r'|'+marker+r'\s*(?:至今|到现在|到今天|至现在|至今天)',text):return text,None,False
+    if quarters and re.search(r'\b(?:from|since|between)\s+(?:the\s+)?'+marker+r'\b|\b'+marker+r'\s+(?:to|through|until|till|onwards?)\b|\b'+marker+r'\s+(?:and|or)\s+(?:now|today|present|current|latest)\b|'+marker+r'\s*[-–—]\s*(?:the\s+)?(?:now|today|present|current|latest)\b|(?:从|自)\s*'+marker+r'|'+marker+r'\s*(?:至今|到现在|到今天|至现在|至今天)',text):return text,None,False
     text=text.replace(marker,' ')
     if len(quarters)>1 or re.search(r'\b\d{4}\b|\d{4}\s*年|next\s+(year|quarter)|forecast|predict|未来|明年|预测|季度末',text):return text,None,False
     return text,quarters[0] if quarters else None,True

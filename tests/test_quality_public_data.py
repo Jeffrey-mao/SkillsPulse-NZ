@@ -6,7 +6,8 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-from urllib.parse import urlencode
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode
 
 from skillspulse import import_data
 from skillspulse.db import import_release, list_releases
@@ -66,21 +67,33 @@ class PublicDataGate(unittest.TestCase):
         self.assertEqual(host, '127.0.0.1')
         query = urlencode({'q': 'Waikato job advertisement index in the fourth quarter of 2025'})
 
-        def fetch(path):
+        def fetch(path, expected=200):
             # Connect straight to this disposable listener; no proxy or global URL handler.
             conn = HTTPConnection(host, port, timeout=5)
             try:
                 conn.request('GET', path)
                 response = conn.getresponse()
                 body = response.read()
-                self.assertEqual(response.status, 200, body[:500].decode('utf-8', errors='replace'))
+                self.assertEqual(response.status, expected, body[:500].decode('utf-8', errors='replace'))
                 return response.headers, body
             finally:
                 conn.close()
 
         try:
-            _, body = fetch('/')
-            self.assertIn(b'SkillsPulse', body)
+            # Reproduce the strict empty-query behavior of Python 3.10 on all runtimes.
+            def legacy_strict_parse(raw, *args, **kwargs):
+                if not raw and kwargs.get('strict_parsing'):
+                    raise ValueError('empty strict query')
+                return parse_qs(raw, *args, **kwargs)
+            with patch('skillspulse.server.urllib.parse.parse_qs', side_effect=legacy_strict_parse):
+                _, body = fetch('/')
+                self.assertIn(b'SkillsPulse', body)
+                _, body = fetch('/api/releases')
+                self.assertEqual(len(json.loads(body)), 5)
+                for malformed in ('/api/question', '/api/question?not_a_parameter',
+                                  '/api/question?q=one&q=two'):
+                    _, body = fetch(malformed, expected=400)
+                    self.assertIn('error', json.loads(body))
             _, body = fetch('/api/question?' + query)
             result = json.loads(body)
             self.assertEqual(result['observation']['value'], 191.3)
